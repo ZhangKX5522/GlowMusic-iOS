@@ -1,0 +1,1279 @@
+import AVFoundation
+import Foundation
+import XCTest
+
+final class MusicProfileAndSyncTests: XCTestCase {
+
+    // MARK: - Helpers & Mock Providers
+
+    private func makeTempDir(_ name: String) -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("glowmusic-sync-tests-\(name)-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func makeTestDefaults(_ suffix: String) -> UserDefaults {
+        let suite = "com.glowmusic.tests.sync.\(suffix).\(UUID().uuidString)"
+        let ud = UserDefaults(suiteName: suite)!
+        ud.removePersistentDomain(forName: suite)
+        return ud
+    }
+
+    private final class MockAccountLibraryProvider: AccountLibraryProvider, @unchecked Sendable {
+        let lock = NSLock()
+        var handler: ((AccountScope) async throws -> PlatformLibrarySnapshot)?
+        private(set) var callCount: Int = 0
+
+        func fetchSnapshot(for scope: AccountScope) async throws -> PlatformLibrarySnapshot {
+            lock.lock()
+            callCount += 1
+            let h = handler
+            lock.unlock()
+            guard let h else {
+                return PlatformLibrarySnapshot.empty(provider: scope.provider, accountKey: scope.accountKey, generation: scope.generation)
+            }
+            return try await h(scope)
+        }
+    }
+
+    private final class MockFavoriteSyncProvider: FavoriteSyncProvider, @unchecked Sendable {
+        struct WriteCall: Sendable {
+            let desired: Bool
+            let songID: String
+            let accountKey: String
+            let generation: UInt64
+        }
+
+        let lock = NSLock()
+        var caps: LibraryCapabilities = .full
+        var statusHandler: ((TrackOrigin, AccountScope) async throws -> RemoteFavoriteState)?
+        var setHandler: ((Bool, TrackItem, TrackOrigin, AccountScope) async throws -> FavoriteWriteReceipt)?
+        private(set) var writes: [WriteCall] = []
+        private(set) var activeInFlight: Int = 0
+        private(set) var maxConcurrentInFlight: Int = 0
+
+        func capabilities(in scope: AccountScope) async -> LibraryCapabilities {
+            lock.lock()
+            defer { lock.unlock() }
+            return caps
+        }
+
+        func status(of origin: TrackOrigin, in scope: AccountScope) async throws -> RemoteFavoriteState {
+            lock.lock()
+            let h = statusHandler
+            lock.unlock()
+            return try await h?(origin, scope) ?? .unknown
+        }
+
+        func setFavorite(
+            _ desired: Bool,
+            track: TrackItem,
+            origin: TrackOrigin,
+            in scope: AccountScope
+        ) async throws -> FavoriteWriteReceipt {
+            lock.lock()
+            writes.append(WriteCall(desired: desired, songID: origin.songID, accountKey: scope.accountKey, generation: scope.generation))
+            activeInFlight += 1
+            maxConcurrentInFlight = max(maxConcurrentInFlight, activeInFlight)
+            let h = setHandler
+            lock.unlock()
+            defer {
+                lock.lock()
+                activeInFlight -= 1
+                lock.unlock()
+            }
+            if let h {
+                return try await h(desired, track, origin, scope)
+            }
+            return .confirmed
+        }
+    }
+
+    // MARK: - C02: Multi-disc Album Parsing (Skip Collection Row & Keep Unplayable Entries)
+
+    func testC02_AppleAlbumParserPreservesMultiDiscOrderAndSkipsCollectionRow() {
+        let rows: [[String: Any]] = [
+            [
+                "wrapperType": "collection",
+                "collectionId": 99001,
+                "collectionName": "我很忙 (Deluxe)",
+                "artistId": 300117,
+                "artistName": "周杰伦",
+                "primaryGenreName": "国语流行",
+                "releaseDate": "2007-11-02T08:00:00Z",
+                "trackCount": 4,
+                "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/100x100bb.jpg",
+            ],
+            [
+                "wrapperType": "track",
+                "kind": "song",
+                "trackId": 1001,
+                "trackName": "牛仔很忙",
+                "artistId": 300117,
+                "artistName": "周杰伦",
+                "collectionId": 99001,
+                "collectionName": "我很忙 (Deluxe)",
+                "discNumber": 1,
+                "trackNumber": 1,
+                "trackTimeMillis": 166_000,
+                "isStreamable": true,
+            ],
+            [
+                "wrapperType": "track",
+                "kind": "song",
+                "trackId": 1002,
+                "trackName": "彩虹",
+                "artistId": 300117,
+                "artistName": "周杰伦",
+                "collectionId": 99001,
+                "collectionName": "我很忙 (Deluxe)",
+                "discNumber": 1,
+                "trackNumber": 2,
+                "trackTimeMillis": 264_000,
+                "isStreamable": false,
+            ],
+            [
+                "wrapperType": "track",
+                "kind": "song",
+                "trackId": 2001,
+                "trackName": "青花瓷 (Bonus)",
+                "artistId": 300117,
+                "artistName": "周杰伦",
+                "collectionId": 99001,
+                "collectionName": "我很忙 (Deluxe)",
+                "discNumber": 2,
+                "trackNumber": 1,
+                "trackTimeMillis": 239_000,
+                "isStreamable": true,
+            ],
+        ]
+
+        let profile = AppleCatalogService.parseAlbumProfile(fromLookupRows: rows, fallbackId: "99001", storefront: "cn")
+        XCTAssertEqual(profile.title, "我很忙 (Deluxe)")
+        XCTAssertEqual(profile.artist, "周杰伦")
+        XCTAssertEqual(profile.releaseYear, "2007")
+        XCTAssertEqual(profile.releaseDate, "2007年11月2日")
+        XCTAssertEqual(profile.tracks.count, 3, "不应把 collection 根对象算作首曲")
+        XCTAssertEqual(profile.tracks[0].title, "牛仔很忙")
+        XCTAssertEqual(profile.tracks[0].durationSec, 166, accuracy: 0.5)
+        XCTAssertEqual(profile.tracks[1].isPlayable, false, "不可播占位曲目应保留原位与状态")
+        XCTAssertEqual(profile.tracks[2].discNumber, 2)
+        XCTAssertEqual(profile.tracks[2].trackNumber, 1, "第二碟曲号应从 1 开始并保持原序")
+    }
+
+    // MARK: - C03: Strict Favorite Matching & Non-Writable Origins
+
+    @MainActor
+    func testC03_StrictFavoriteMatchingKeepsStudioAndLiveSeparateAndBlocksNonWritableOrigins() {
+        let dir = makeTempDir("c03")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let library = LibraryStore(storageDirectory: dir)
+
+        let studio = TrackItem(
+            id: "ne:186016",
+            rawId: "186016",
+            backend: "netease",
+            title: "晴天",
+            artist: "周杰伦",
+            album: "叶惠美",
+            origin: TrackOrigin(provider: "netease", namespace: "song_id", songID: "186016", storefront: nil)
+        )
+        let live = TrackItem(
+            id: "ne:999888",
+            rawId: "999888",
+            backend: "netease",
+            title: "晴天",
+            artist: "周杰伦",
+            album: "2004 无与伦比演唱会",
+            origin: TrackOrigin(provider: "netease", namespace: "song_id", songID: "999888", storefront: nil)
+        )
+
+        library.setLocalFavorite(true, track: studio)
+        XCTAssertTrue(library.isFavorite(studio))
+        XCTAssertFalse(library.isFavorite(live), "同名录音室版与 Live 版具有不同原曲 ID，不得合并误判")
+
+        library.setLocalFavorite(true, track: live)
+        XCTAssertEqual(library.favorites.count, 2)
+
+        // smtc / itunes 前缀 / local 均不得直接作为远端红心写入 ID
+        let smtcTrack = TrackItem(id: "smtc:0|晴天|周杰伦", rawId: "smtc:0|晴天|周杰伦", backend: "smtc", title: "晴天", artist: "周杰伦")
+        let itunesPrefixOrigin = TrackOrigin(provider: "netease", namespace: "song_id", songID: "itunes:12345", storefront: nil)
+        let localTrack = TrackItem(id: "demo:1", rawId: "demo:1", backend: "local", title: "演示曲", artist: "Glow")
+
+        XCTAssertFalse(smtcTrack.resolvedOrigin.isStrictRemoteWritable)
+        XCTAssertFalse(itunesPrefixOrigin.isStrictRemoteWritable)
+        XCTAssertFalse(localTrack.resolvedOrigin.isStrictRemoteWritable)
+        XCTAssertTrue(studio.resolvedOrigin.isStrictRemoteWritable)
+    }
+
+    // MARK: - F01: Fixed Origin Routing Only Writes Original Provider
+
+    @MainActor
+    func testF01_FavoriteSyncOnlyTargetsOriginalProviderDespiteCrossPlatformMetadata() async {
+        let dir = makeTempDir("f01")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let library = LibraryStore(storageDirectory: dir)
+        let mirror = LibraryMirrorStore(providers: [:], storageDirectory: dir.appendingPathComponent("mirrors"))
+        _ = mirror.updateAccount(platform: .netease, accountKey: "10001")
+        _ = mirror.updateAccount(platform: .qq, accountKey: "20002")
+        _ = mirror.updateAccount(platform: .kugou, accountKey: "30003")
+
+        let neMock = MockFavoriteSyncProvider()
+        let qqMock = MockFavoriteSyncProvider()
+        let kgMock = MockFavoriteSyncProvider()
+
+        let coord = FavoriteCoordinator(
+            library: library,
+            mirrorStore: mirror,
+            providers: [.netease: neMock, .qq: qqMock, .kugou: kgMock],
+            defaults: makeTestDefaults("f01"),
+            maxRetries: 0,
+            retryBaseDelayNs: 1_000_000
+        )
+
+        // 网易云选歌，携带原曲固定 origin，即使补充了 appleMusicUrl 或 qqSongId 也只能写回网易云
+        let track = TrackItem(
+            id: "ne:5271858",
+            rawId: "5271858",
+            qqSongId: "999999",
+            backend: "netease",
+            title: "青花瓷",
+            artist: "周杰伦",
+            album: "我很忙",
+            appleMusicUrl: "https://music.apple.com/song/123",
+            origin: TrackOrigin(provider: "netease", namespace: "song_id", songID: "5271858", storefront: nil)
+        )
+
+        coord.setFavorite(true, for: track)
+        await coord.waitUntilIdle()
+
+        XCTAssertEqual(neMock.writes.count, 1)
+        XCTAssertEqual(neMock.writes.first?.songID, "5271858")
+        XCTAssertEqual(neMock.writes.first?.desired, true)
+        XCTAssertEqual(qqMock.writes.count, 0, "QQ 音乐不应收到网易云歌曲的写入")
+        XCTAssertEqual(kgMock.writes.count, 0, "酷狗不应收到网易云歌曲的写入")
+    }
+
+    // MARK: - F02: Rapid Like -> Unlike -> Like Coalescing & Single In-Flight
+
+    @MainActor
+    func testF02_RapidToggleCoalescesAndSerializesInFlightPerOrigin() async {
+        let dir = makeTempDir("f02")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let library = LibraryStore(storageDirectory: dir)
+        let mirror = LibraryMirrorStore(providers: [:], storageDirectory: dir.appendingPathComponent("mirrors"))
+        _ = mirror.updateAccount(platform: .netease, accountKey: "10001")
+
+        let neMock = MockFavoriteSyncProvider()
+        neMock.setHandler = { _, _, _, _ in
+            try? await Task.sleep(nanoseconds: 60_000_000)
+            return .confirmed
+        }
+
+        let coord = FavoriteCoordinator(
+            library: library,
+            mirrorStore: mirror,
+            providers: [.netease: neMock],
+            defaults: makeTestDefaults("f02"),
+            maxRetries: 0,
+            retryBaseDelayNs: 1_000_000
+        )
+
+        let track = TrackItem(id: "ne:123456", rawId: "123456", backend: "netease", title: "稻香", artist: "周杰伦")
+        coord.setFavorite(true, for: track)
+        coord.setFavorite(false, for: track)
+        coord.setFavorite(true, for: track)
+
+        await coord.waitUntilIdle()
+
+        XCTAssertLessThanOrEqual(neMock.maxConcurrentInFlight, 1, "同曲目在途请求不得超过 1 个")
+        XCTAssertEqual(neMock.writes.last?.desired, true, "最终远端目标必须收敛为 true")
+        XCTAssertTrue(library.isFavorite(track))
+        XCTAssertEqual(coord.syncRecord(for: track).remoteState, .liked)
+    }
+
+    // MARK: - F04: Add-Only Capability Respects Local Unlike Without Faking Remote Removal
+
+    @MainActor
+    func testF04_AddOnlyProviderDoesNotFakeRemoteRemovalOnLocalUnlike() async {
+        let dir = makeTempDir("f04")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let library = LibraryStore(storageDirectory: dir)
+        let mirror = LibraryMirrorStore(providers: [:], storageDirectory: dir.appendingPathComponent("mirrors"))
+        _ = mirror.updateAccount(platform: .qq, accountKey: "20002")
+
+        let qqMock = MockFavoriteSyncProvider()
+        qqMock.caps = LibraryCapabilities(
+            readFavorite: true,
+            listFavorites: true,
+            addFavorite: true,
+            removeFavorite: false,
+            listPlaylists: true,
+            listEntries: true
+        )
+
+        let coord = FavoriteCoordinator(
+            library: library,
+            mirrorStore: mirror,
+            providers: [.qq: qqMock],
+            defaults: makeTestDefaults("f04"),
+            maxRetries: 0,
+            retryBaseDelayNs: 1_000_000
+        )
+
+        let track = TrackItem(id: "qq:0039MnYb0qxYhV", rawId: "0039MnYb0qxYhV", qqSongId: "449205", backend: "qq", title: "晴天", artist: "周杰伦")
+        coord.setFavorite(true, for: track)
+        await coord.waitUntilIdle()
+        XCTAssertEqual(qqMock.writes.count, 1)
+        XCTAssertEqual(coord.syncRecord(for: track).remoteState, .liked)
+
+        // 用户取消喜欢：本地取消生效，但因平台 removeFavorite=false 绝不调用远端删除，远端仍保留真实 liked 状态
+        coord.setFavorite(false, for: track)
+        await coord.waitUntilIdle()
+        XCTAssertFalse(library.isFavorite(track))
+        XCTAssertEqual(qqMock.writes.count, 1, "不支持取消时不应发送任何远端删除请求")
+        XCTAssertEqual(coord.syncRecord(for: track).remoteState, .liked, "不得将本地取消误报为远端已取消")
+    }
+
+    // MARK: - F05: Timeout Readback Reconciliation & Account Switch Isolation
+
+    @MainActor
+    func testF05_TimeoutChecksRemoteStatusFirstAndAccountSwitchCancelsOldQueue() async {
+        let dir = makeTempDir("f05")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let library = LibraryStore(storageDirectory: dir)
+        let mirror = LibraryMirrorStore(providers: [:], storageDirectory: dir.appendingPathComponent("mirrors"))
+        _ = mirror.updateAccount(platform: .netease, accountKey: "accountA")
+
+        let neMock = MockFavoriteSyncProvider()
+        neMock.setHandler = { _, _, _, _ in
+            throw URLError(.timedOut)
+        }
+        neMock.statusHandler = { _, _ in
+            // 模拟服务器其实已经执行成功
+            return .liked
+        }
+
+        let coord = FavoriteCoordinator(
+            library: library,
+            mirrorStore: mirror,
+            providers: [.netease: neMock],
+            defaults: makeTestDefaults("f05"),
+            maxRetries: 2,
+            retryBaseDelayNs: 1_000_000
+        )
+
+        let track = TrackItem(id: "ne:777777", rawId: "777777", backend: "netease", title: "七里香", artist: "周杰伦")
+        coord.setFavorite(true, for: track)
+        await coord.waitUntilIdle()
+
+        XCTAssertEqual(neMock.writes.count, 1, "超时回读已确认生效后应停止重试，避免重复写")
+        XCTAssertEqual(coord.syncRecord(for: track).remoteState, .liked)
+
+        // 账号切换隔离：在途请求期间从 accountA 切到 accountB，绝不把 A 的操作写到 B
+        neMock.setHandler = { _, _, _, _ in
+            try? await Task.sleep(nanoseconds: 80_000_000)
+            return .confirmed
+        }
+        let track2 = TrackItem(id: "ne:888888", rawId: "888888", backend: "netease", title: "发如雪", artist: "周杰伦")
+        coord.setFavorite(true, for: track2)
+        coord.cancelPendingTasks(for: .netease)
+        _ = mirror.updateAccount(platform: .netease, accountKey: "accountB")
+        await coord.waitUntilIdle()
+
+        XCTAssertFalse(neMock.writes.contains(where: { $0.accountKey == "accountB" }), "账号 A 的任务绝不能提交到账号 B")
+    }
+
+    // MARK: - L01 & L04: Snapshot Preservation on Refresh Error & Logout Isolation
+
+    @MainActor
+    func testL01AndL04_MirrorPreservesSnapshotOnErrorAndIsolatesOnLogout() async {
+        let dir = makeTempDir("l01l04")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let mockLib = MockAccountLibraryProvider()
+        let t1 = TrackItem(id: "ne:101", rawId: "101", backend: "netease", title: "歌曲A", artist: "歌手1")
+        let t2 = TrackItem(id: "ne:101", rawId: "101", backend: "netease", title: "歌曲A", artist: "歌手1") // 重复项
+        let t3 = TrackItem(id: "ne:102", rawId: "102", backend: "netease", title: "歌曲B", artist: "歌手2")
+
+        mockLib.handler = { scope in
+            PlatformLibrarySnapshot(
+                provider: "netease",
+                accountKey: scope.accountKey,
+                generation: scope.generation,
+                snapshotVersion: 1,
+                likedContainerId: "pl-liked",
+                likedDirId: nil,
+                likedTracks: [t1, t2, t3],
+                createdPlaylists: [],
+                collectedPlaylists: [],
+                likedSongKeys: [t1.resolvedOrigin.strictKey, t3.resolvedOrigin.strictKey],
+                kugouFileIdByHash: [:],
+                coverage: .complete,
+                lastSyncedAt: Date().timeIntervalSince1970
+            )
+        }
+
+        let mirror = LibraryMirrorStore(providers: [.netease: mockLib], storageDirectory: dir)
+        _ = mirror.updateAccount(platform: .netease, accountKey: "userA")
+        await mirror.refresh(platform: .netease, force: true)
+
+        XCTAssertEqual(mirror.snapshot(for: .netease)?.likedTracks.count, 3, "应保留歌单原序与重复曲目")
+
+        // L01: 第二次刷新失败时，必须保留旧完整快照而不被清空
+        mockLib.handler = { _ in throw URLError(.networkConnectionLost) }
+        await mirror.refresh(platform: .netease, force: true)
+        XCTAssertEqual(mirror.snapshot(for: .netease)?.likedTracks.count, 3, "刷新失败时必须保留上一份完整快照")
+        XCTAssertNotNil(mirror.errorMessage(for: .netease))
+
+        // L04: 退出账号后，旧账号镜像彻底不可见
+        _ = mirror.updateAccount(platform: .netease, accountKey: nil)
+        XCTAssertNil(mirror.snapshot(for: .netease))
+        XCTAssertNil(mirror.activeScope(for: .netease))
+    }
+}
+
+// MARK: - v4.1 Audit Performance & Correctness Regression Suite
+
+private final class AuditMockURLProtocol: URLProtocol {
+    typealias Handler = @Sendable (URLRequest) throws -> (statusCode: Int, data: Data, delaySec: TimeInterval)
+
+    private static let lock = NSLock()
+    private static var handlers: [String: Handler] = [:]
+    private static var recordedURLs: [String: [String]] = [:]
+
+    static func register(token: String, handler: @escaping Handler) {
+        lock.lock()
+        handlers[token] = handler
+        recordedURLs[token] = []
+        lock.unlock()
+    }
+
+    static func unregister(token: String) {
+        lock.lock()
+        handlers.removeValue(forKey: token)
+        recordedURLs.removeValue(forKey: token)
+        lock.unlock()
+    }
+
+    static func urls(for token: String) -> [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedURLs[token] ?? []
+    }
+
+    static func makeSession(token: String) -> URLSession {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [AuditMockURLProtocol.self]
+        cfg.httpAdditionalHeaders = ["X-Audit-Mock-Token": token]
+        cfg.httpShouldSetCookies = false
+        cfg.httpCookieAcceptPolicy = .never
+        return URLSession(configuration: cfg)
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        request.value(forHTTPHeaderField: "X-Audit-Mock-Token") != nil
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    override func startLoading() {
+        guard let token = request.value(forHTTPHeaderField: "X-Audit-Mock-Token") else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        Self.lock.lock()
+        let handler = Self.handlers[token]
+        if let urlStr = request.url?.absoluteString {
+            Self.recordedURLs[token, default: []].append(urlStr)
+        }
+        Self.lock.unlock()
+
+        guard let handler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            do {
+                let res = try handler(self.request)
+                if res.delaySec > 0 {
+                    Thread.sleep(forTimeInterval: res.delaySec)
+                }
+                guard let url = self.request.url,
+                      let http = HTTPURLResponse(url: url, statusCode: res.statusCode, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]) else {
+                    self.client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                    return
+                }
+                self.client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
+                self.client?.urlProtocol(self, didLoad: res.data)
+                self.client?.urlProtocolDidFinishLoading(self)
+            } catch {
+                self.client?.urlProtocol(self, didFailWithError: error)
+            }
+        }
+    }
+
+    override func stopLoading() {}
+}
+
+final class AuditV4PerformanceAndSyncTests: XCTestCase {
+
+    private final class EmptyCredentialBackend: CredentialBackend, @unchecked Sendable {
+        func readData(service: String, account: String) -> Data? { nil }
+        @discardableResult func writeData(_ data: Data, service: String, account: String) -> Bool { true }
+        @discardableResult func deleteData(service: String, account: String) -> Bool { true }
+    }
+
+    private func makeIsolatedCredentials(_ suffix: String) -> KeychainCredentialStore {
+        let suite = "com.glowmusic.tests.auditv4.cred.\(suffix).\(UUID().uuidString)"
+        let ud = UserDefaults(suiteName: suite)!
+        ud.removePersistentDomain(forName: suite)
+        return KeychainCredentialStore(
+            service: "com.glowmusic.tests.kc.\(suffix).\(UUID().uuidString)",
+            backend: EmptyCredentialBackend(),
+            legacyDefaults: ud
+        )
+    }
+
+    private func makeMockHub(token: String) -> NativeMusicHub {
+        let session = AuditMockURLProtocol.makeSession(token: token)
+        let cred = makeIsolatedCredentials(token)
+        return NativeMusicHub(
+            netease: NativeNeteaseService(credentials: cred, session: session),
+            qq: NativeQqService(credentials: cred, session: session),
+            kugou: NativeKugouService(credentials: cred, session: session),
+            apple: AppleCatalogService(session: session)
+        )
+    }
+
+    private func jsonData(_ obj: Any) -> Data {
+        (try? JSONSerialization.data(withJSONObject: obj)) ?? Data("{}".utf8)
+    }
+
+    // MARK: - V4-01: On-Demand Search Scope & Progressive Non-Blocking Delivery
+
+    func testV4_01_OnDemandSearchSkipsUnusedEntitiesAndStreamsFastSourceFirst() async {
+        let token = "v4-01-\(UUID().uuidString)"
+        defer { AuditMockURLProtocol.unregister(token: token) }
+
+        AuditMockURLProtocol.register(token: token) { req in
+            let url = req.url?.absoluteString ?? ""
+            if url.contains("music.163.com/api/cloudsearch/pc") {
+                let body = req.httpBody.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                if body.contains("type=100") {
+                    return (200, self.jsonData(["result": ["artists": [["id": 6452, "name": "周杰伦", "albumSize": 20]]]]), 0.01)
+                }
+                return (200, self.jsonData(["result": ["songs": [["id": 186016, "name": "晴天", "dt": 269000, "ar": [["id": 6452, "name": "周杰伦"]], "al": ["id": 18905, "name": "叶惠美"]]]]]), 0.01)
+            }
+            if url.contains("gateway.kugou.com/v2/search/song") {
+                return (200, self.jsonData(["data": ["lists": [["FileHash": "ABCDEF0123456789ABCDEF0123456789", "SongName": "晴天", "SingerName": "周杰伦", "AlbumName": "叶惠美", "Duration": 269]]]]), 0.01)
+            }
+            if url.contains("y.qq.com") {
+                return (200, self.jsonData(["code": 0, "data": ["song": ["list": []], "zhida": [:]]]), 0.01)
+            }
+            if url.contains("itunes.apple.com/search") {
+                // 刻意让 Apple 慢 350ms，验证快平台不会被慢平台阻塞
+                return (200, self.jsonData(["results": [["wrapperType": "track", "kind": "song", "trackId": 9991, "trackName": "Sunny Day", "artistName": "Jay Chou", "collectionName": "Yeh Hui-Mei", "trackTimeMillis": 269000]]]), 0.35)
+            }
+            return (200, Data("{}".utf8), 0)
+        }
+
+        let hub = makeMockHub(token: token)
+        let start = CFAbsoluteTimeGetCurrent()
+        var firstYieldMs: Double?
+        var updates: [CatalogSearchSourceUpdate] = []
+
+        for await update in hub.searchCatalogProgressive(
+            platforms: [.all],
+            query: "晴天",
+            storefront: .cn,
+            scope: .songsAndArtists
+        ) {
+            if firstYieldMs == nil {
+                firstYieldMs = (CFAbsoluteTimeGetCurrent() - start) * 1000
+            }
+            updates.append(update)
+        }
+
+        let urls = AuditMockURLProtocol.urls(for: token)
+        XCTAssertEqual(updates.count, 4, "全平台应逐个产出 4 个平台增量")
+        XCTAssertNotNil(firstYieldMs)
+        XCTAssertLessThan(firstYieldMs ?? 999, 200, "首个快平台结果必须在慢平台(350ms)到达前先交付")
+        XCTAssertFalse(urls.contains(where: { $0.contains("entity=album") }), "songsAndArtists 范围绝不应发 Apple 专辑请求")
+        XCTAssertFalse(urls.contains(where: { $0.contains("v1/search/special") }), "songsAndArtists 范围绝不应发酷狗歌单请求")
+        XCTAssertFalse(urls.contains(where: { $0.contains("client_music_search_songlist") }), "songsAndArtists 范围绝不应发 QQ 歌单请求")
+        XCTAssertFalse(urls.contains(where: { $0.contains("&t=8") || $0.contains("?t=8") }), "songsAndArtists 范围绝不应发 QQ 专辑请求")
+        XCTAssertLessThanOrEqual(urls.count, 8, "游客按需搜索总请求数应显著低于旧版 13-19 次")
+
+        // 断网时应明确报告 succeeded == false，绝不伪装为确认空结果
+        let offlineToken = "v4-01-offline-\(UUID().uuidString)"
+        defer { AuditMockURLProtocol.unregister(token: offlineToken) }
+        AuditMockURLProtocol.register(token: offlineToken) { _ in throw URLError(.notConnectedToInternet) }
+        let offlineHub = makeMockHub(token: offlineToken)
+        var offlineUpdates: [CatalogSearchSourceUpdate] = []
+        for await u in offlineHub.searchCatalogProgressive(platforms: [.netease, .itunes], query: "晴天", storefront: .cn, scope: .songsAndArtists) {
+            offlineUpdates.append(u)
+        }
+        XCTAssertEqual(offlineUpdates.count, 2)
+        XCTAssertTrue(offlineUpdates.allSatisfy { !$0.succeeded }, "全部断网时必须标记 succeeded == false 以便前端展示重试")
+    }
+
+    // MARK: - V4-02: Primary Profile Returns Immediately & Lightweight Artist Enrichment
+
+    func testV4_02_PrimaryArtistAndAlbumReturnImmediatelyWithoutWaitingForAppleEnrichment() async throws {
+        let token = "v4-02-\(UUID().uuidString)"
+        defer { AuditMockURLProtocol.unregister(token: token) }
+
+        AuditMockURLProtocol.register(token: token) { req in
+            let url = req.url?.absoluteString ?? ""
+            if url.contains("music.163.com/api/v1/artist/6452") {
+                return (200, self.jsonData([
+                    "artist": ["id": 6452, "name": "周杰伦", "picUrl": "https://p1.music.126.net/jay.jpg"],
+                    "hotSongs": [["id": 186016, "name": "晴天", "dt": 269000, "ar": [["id": 6452, "name": "周杰伦"]], "al": ["id": 18905, "name": "叶惠美"]]],
+                ]), 0.02)
+            }
+            if url.contains("music.163.com/api/artist/albums/6452") {
+                return (200, self.jsonData(["hotAlbums": [["id": 18905, "name": "叶惠美", "size": 11, "publishTime": 1059580800000]]]), 0.02)
+            }
+            if url.contains("music.163.com/api/artist/desc") {
+                return (200, self.jsonData(["briefDesc": "华语流行歌手"]), 0.02)
+            }
+            if url.contains("music.163.com/api/v1/album/18905") {
+                return (200, self.jsonData([
+                    "album": ["id": 18905, "name": "叶惠美", "size": 1, "subType": "录音室版", "artist": ["id": 6452, "name": "周杰伦"]],
+                    "songs": [["id": 186016, "name": "晴天", "dt": 269000, "ar": [["id": 6452, "name": "周杰伦"]], "al": ["id": 18905, "name": "叶惠美"]]],
+                ]), 0.02)
+            }
+            if url.contains("itunes.apple.com/search") && url.contains("entity=musicArtist") {
+                return (200, self.jsonData(["results": [["artistId": 300117, "artistName": "周杰伦", "primaryGenreName": "国语流行"]]]), 0.35)
+            }
+            if url.contains("itunes.apple.com/search") && url.contains("entity=album") {
+                // 故意返回一个同名但不同艺人的错配项，验证严格匹配不会误混入
+                return (200, self.jsonData(["results": [["collectionName": "叶惠美", "artistName": "TotallyDifferentArtist", "primaryGenreName": "Metal", "releaseDate": "1999-01-01T00:00:00Z"]]]), 0.02)
+            }
+            return (200, Data("{}".utf8), 0.35)
+        }
+
+        let hub = makeMockHub(token: token)
+        let t0 = CFAbsoluteTimeGetCurrent()
+        let artist = try await hub.fetchArtistProfile(backend: "netease", id: "6452", nameHint: "周杰伦", storefront: .cn)
+        let primaryMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000
+
+        XCTAssertEqual(artist.name, "周杰伦")
+        XCTAssertEqual(artist.topSongs.count, 1)
+        XCTAssertLessThan(primaryMs, 200, "主平台艺人正文返回不应等待 350ms 的 Apple 补全")
+        XCTAssertFalse(AuditMockURLProtocol.urls(for: token).contains(where: { $0.contains("itunes.apple.com") }), "首屏主平台正文阶段不应等待任何 Apple 请求")
+
+        // 后台轻量补全流派：仅允许发 1 次 musicArtist 搜索，禁止 lookup 专辑/歌曲
+        let enriched = await hub.enrichArtistMetadata(for: artist, storefront: .cn)
+        XCTAssertEqual(enriched?.genre, "国语流行")
+        let urlsAfterEnrich = AuditMockURLProtocol.urls(for: token)
+        XCTAssertFalse(urlsAfterEnrich.contains(where: { $0.contains("itunes.apple.com/lookup") }), "已有头像时补流派绝不应发起 Apple lookup")
+
+        // 网易云专辑不应把发行类型 "录音室版" 当作 genre，且 Apple 错配艺人不得混入流派
+        let album = try await hub.fetchAlbumProfile(backend: "netease", id: "18905", titleHint: "叶惠美", artistHint: "周杰伦", storefront: .cn)
+        XCTAssertNil(album.genre, "不应将网易云发行类型 subType 误标为音乐流派")
+        let enrichedAlbum = await hub.enrichAlbumMetadata(for: album, storefront: .cn)
+        XCTAssertNil(enrichedAlbum, "艺人名不匹配的 Apple 候选绝不能混入错误流派或年份")
+    }
+
+    // MARK: - V4-03: Prefetch Dedup, Same-Title Album Isolation & Offline Retry
+
+    @MainActor
+    func testV4_03_PrefetchDedupSameTitleIsolationAndOfflineRetry() async throws {
+        let token = "v4-03-\(UUID().uuidString)"
+        defer { AuditMockURLProtocol.unregister(token: token) }
+
+        final class OfflineSwitch: @unchecked Sendable {
+            let lock = NSLock()
+            var offline = false
+            func set(_ v: Bool) { lock.lock(); offline = v; lock.unlock() }
+            func get() -> Bool { lock.lock(); defer { lock.unlock() }; return offline }
+        }
+        let netSwitch = OfflineSwitch()
+
+        AuditMockURLProtocol.register(token: token) { req in
+            if netSwitch.get() {
+                throw URLError(.notConnectedToInternet)
+            }
+            let url = req.url?.absoluteString ?? ""
+            if url.contains("itunes.apple.com/lookup") && url.contains("id=555001") {
+                return (200, self.jsonData(["results": [
+                    ["wrapperType": "collection", "collectionId": 555001, "collectionName": "DedupAlbum", "artistName": "ArtistDedup"],
+                    ["wrapperType": "track", "kind": "song", "trackId": 1, "trackName": "Song1", "artistName": "ArtistDedup", "collectionName": "DedupAlbum", "trackTimeMillis": 200000],
+                ]]), 0.14)
+            }
+            if url.contains("itunes.apple.com/search") && url.contains("entity=album") {
+                if url.contains("ArtistA") {
+                    return (200, self.jsonData(["results": [["collectionId": 7001, "collectionName": "Home", "artistName": "ArtistA"]]]), 0.01)
+                }
+                if url.contains("ArtistB") {
+                    return (200, self.jsonData(["results": [["collectionId": 7002, "collectionName": "Home", "artistName": "ArtistB"]]]), 0.01)
+                }
+            }
+            if url.contains("itunes.apple.com/lookup") && url.contains("id=7001") {
+                return (200, self.jsonData(["results": [
+                    ["wrapperType": "collection", "collectionId": 7001, "collectionName": "Home", "artistName": "ArtistA"],
+                    ["wrapperType": "track", "kind": "song", "trackId": 71, "trackName": "Home A", "artistName": "ArtistA", "collectionName": "Home", "trackTimeMillis": 180000],
+                ]]), 0.01)
+            }
+            if url.contains("itunes.apple.com/lookup") && url.contains("id=7002") {
+                return (200, self.jsonData(["results": [
+                    ["wrapperType": "collection", "collectionId": 7002, "collectionName": "Home", "artistName": "ArtistB"],
+                    ["wrapperType": "track", "kind": "song", "trackId": 72, "trackName": "Home B", "artistName": "ArtistB", "collectionName": "Home", "trackTimeMillis": 190000],
+                ]]), 0.01)
+            }
+            if url.contains("music.163.com/api/v1/artist/8888") {
+                return (200, self.jsonData([
+                    "artist": ["id": 8888, "name": "RecoveredArtist"],
+                    "hotSongs": [["id": 9001, "name": "RecoveredSong", "dt": 210000, "ar": [["id": 8888, "name": "RecoveredArtist"]], "al": ["id": 1, "name": "Alb"]]],
+                ]), 0.01)
+            }
+            return (200, self.jsonData(["hotAlbums": [], "briefDesc": ""]), 0.01)
+        }
+
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("v4-03-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let store = PlayerStore(
+            library: LibraryStore(storageDirectory: tempDir),
+            mirrorStore: LibraryMirrorStore(providers: [:], storageDirectory: tempDir.appendingPathComponent("mirrors")),
+            defaults: UserDefaults(suiteName: "com.glowmusic.tests.v403.\(UUID().uuidString)")!,
+            musicHub: makeMockHub(token: token)
+        )
+
+        // (a) 预取与进入页面间隔 25ms 并发请求同一专辑，只能发 1 次底层 Apple lookup
+        let firstTask = Task { try await store.fetchAlbumProfile(backend: "itunes", id: "555001", titleHint: "DedupAlbum", artistHint: "ArtistDedup") }
+        try? await Task.sleep(nanoseconds: 25_000_000)
+        let secondTask = Task { try await store.fetchAlbumProfile(backend: "itunes", id: "555001", titleHint: "DedupAlbum", artistHint: "ArtistDedup") }
+        let (a1, a2) = try await (firstTask.value, secondTask.value)
+        XCTAssertEqual(a1.id, "555001")
+        XCTAssertEqual(a2.id, "555001")
+        let lookup555Count = AuditMockURLProtocol.urls(for: token).filter { $0.contains("id=555001") }.count
+        XCTAssertEqual(lookup555Count, 1, "预取与进页并发进入同一专辑应合并为 1 次底层请求")
+
+        // (b) 无 ID 的同名专辑（以及酷狗占位 "0"）必须按艺人隔离，绝不串页
+        XCTAssertNil(PlayerStore.normalizedCatalogEntityID("0", backend: "kugou"), "占位 0 不得视为有效实体 ID")
+        let homeA = try await store.fetchAlbumProfile(backend: "itunes", id: "", titleHint: "Home", artistHint: "ArtistA")
+        let homeB = try await store.fetchAlbumProfile(backend: "itunes", id: "", titleHint: "Home", artistHint: "ArtistB")
+        XCTAssertEqual(homeA.artist, "ArtistA")
+        XCTAssertEqual(homeB.artist, "ArtistB", "ArtistB 的《Home》绝不能命中 ArtistA 的缓存")
+
+        // (c) 断网失败绝不能写入空档案缓存；网络恢复后普通重进应立即重试成功
+        netSwitch.set(true)
+        do {
+            _ = try await store.fetchArtistProfile(backend: "netease", id: "8888", nameHint: "RecoveredArtist", forceRefresh: false)
+            XCTFail("全分支断网时应抛出错误，而非返回占位空档案")
+        } catch {
+            // expected
+        }
+        XCTAssertNil(store.cachedArtistProfile(backend: "netease", id: "8888", name: "RecoveredArtist"))
+
+        netSwitch.set(false)
+        let recovered = try await store.fetchArtistProfile(backend: "netease", id: "8888", nameHint: "RecoveredArtist", forceRefresh: false)
+        XCTAssertEqual(recovered.topSongs.first?.title, "RecoveredSong", "网络恢复后普通重进应能重新拉取成功")
+    }
+
+    // MARK: - V4-04: Mirror Refresh Monotonicity, In-Flight Delta, Partial Protection & Off-Main Persistence
+
+    @MainActor
+    func testV4_04_MirrorRefreshOrderingInFlightDeltaPartialProtectionAndAsyncPersistence() async {
+        final class ControlledProvider: AccountLibraryProvider, @unchecked Sendable {
+            let lock = NSLock()
+            var callCount = 0
+            var handler: ((Int, AccountScope) async throws -> PlatformLibrarySnapshot)?
+
+            func fetchSnapshot(for scope: AccountScope) async throws -> PlatformLibrarySnapshot {
+                lock.lock()
+                callCount += 1
+                let idx = callCount
+                let h = handler
+                lock.unlock()
+                return try await h!(idx, scope)
+            }
+        }
+
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("v4-04-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let provider = ControlledProvider()
+        let v1Track = TrackItem(id: "ne:1", rawId: "1", backend: "netease", title: "OldV1", artist: "A")
+        let v2Track = TrackItem(id: "ne:2", rawId: "2", backend: "netease", title: "NewV2", artist: "A")
+        let inFlightLikedTrack = TrackItem(id: "ne:99", rawId: "99", backend: "netease", title: "JustLiked", artist: "A")
+
+        provider.handler = { idx, scope in
+            if idx == 1 {
+                // 先发慢刷新（返回旧版 v1）
+                try? await Task.sleep(nanoseconds: 140_000_000)
+                return PlatformLibrarySnapshot(
+                    provider: "netease", accountKey: scope.accountKey, generation: scope.generation,
+                    snapshotVersion: 1, likedContainerId: "pl", likedDirId: nil,
+                    likedTracks: [v1Track], createdPlaylists: [], collectedPlaylists: [],
+                    likedSongKeys: [v1Track.resolvedOrigin.strictKey], kugouFileIdByHash: [:],
+                    coverage: .complete, lastSyncedAt: Date().timeIntervalSince1970
+                )
+            }
+            // 后发快刷新（返回新版 v2）
+            try? await Task.sleep(nanoseconds: 20_000_000)
+            return PlatformLibrarySnapshot(
+                provider: "netease", accountKey: scope.accountKey, generation: scope.generation,
+                snapshotVersion: 2, likedContainerId: "pl", likedDirId: nil,
+                likedTracks: [v2Track], createdPlaylists: [], collectedPlaylists: [],
+                likedSongKeys: [v2Track.resolvedOrigin.strictKey], kugouFileIdByHash: [:],
+                coverage: .complete, lastSyncedAt: Date().timeIntervalSince1970
+            )
+        }
+
+        let mirror = LibraryMirrorStore(providers: [.netease: provider], storageDirectory: dir, persistenceDebounceNs: 30_000_000)
+        let scope = mirror.updateAccount(platform: .netease, accountKey: "u100")!
+
+        // (a) 先发慢刷新、20ms 后发强制快刷新，最终结果必须停留在新版 v2 而不得回退 v1
+        let slowTask = Task { @MainActor in await mirror.refresh(platform: .netease, force: true) }
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        let fastTask = Task { @MainActor in await mirror.refresh(platform: .netease, force: true) }
+        await fastTask.value
+        await slowTask.value
+
+        XCTAssertEqual(mirror.snapshot(for: .netease)?.likedTracks.first?.rawId, "2", "先发慢刷新绝不能回退覆盖后发快刷新")
+
+        // (b) 刷新途中确认收藏 + 非强制并发合并
+        provider.lock.lock()
+        provider.callCount = 0
+        provider.lock.unlock()
+        provider.handler = { _, scope in
+            try? await Task.sleep(nanoseconds: 80_000_000)
+            return PlatformLibrarySnapshot(
+                provider: "netease", accountKey: scope.accountKey, generation: scope.generation,
+                snapshotVersion: 3, likedContainerId: "pl", likedDirId: nil,
+                likedTracks: [v2Track], createdPlaylists: [], collectedPlaylists: [],
+                likedSongKeys: [v2Track.resolvedOrigin.strictKey], kugouFileIdByHash: [:],
+                coverage: .complete, lastSyncedAt: Date().timeIntervalSince1970
+            )
+        }
+
+        let r1 = Task { @MainActor in await mirror.refresh(platform: .netease, force: true) }
+        try? await Task.sleep(nanoseconds: 15_000_000)
+        // 在途期间并发发一次非强制刷新，应合并为 1 次请求
+        let r2 = Task { @MainActor in await mirror.refresh(platform: .netease, force: false) }
+        mirror.applyConfirmedFavorite(true, track: inFlightLikedTrack, origin: inFlightLikedTrack.resolvedOrigin, in: scope)
+        await r1.value
+        await r2.value
+
+        XCTAssertEqual(provider.callCount, 1, "同账号并发非强制刷新应合并为 1 次底层请求")
+        XCTAssertTrue(
+            mirror.snapshot(for: .netease)?.likedSongKeys.contains(inFlightLikedTrack.resolvedOrigin.strictKey) == true,
+            "刷新在途期间已确认的新收藏绝不能被旧服务端快照冲掉"
+        )
+
+        // (c) 分页中断返回 .partial 时，不得降级覆盖已有完整快照
+        provider.handler = { _, scope in
+            PlatformLibrarySnapshot(
+                provider: "netease", accountKey: scope.accountKey, generation: scope.generation,
+                snapshotVersion: 4, likedContainerId: "pl", likedDirId: nil,
+                likedTracks: [v1Track], createdPlaylists: [], collectedPlaylists: [],
+                likedSongKeys: [v1Track.resolvedOrigin.strictKey], kugouFileIdByHash: [:],
+                coverage: .partial, lastSyncedAt: Date().timeIntervalSince1970
+            )
+        }
+        await mirror.refresh(platform: .netease, force: true)
+        XCTAssertEqual(mirror.snapshot(for: .netease)?.coverage, .complete, "分页中断的残缺结果不得覆盖已有完整快照")
+        XCTAssertTrue(mirror.snapshot(for: .netease)?.likedSongKeys.contains(v2Track.resolvedOrigin.strictKey) == true)
+
+        // (d) 后台持久化写入：落盘成功且登出后旧代次待写被清理
+        await mirror.flushPersistence()
+        let diag = await mirror.persistenceDiagnostics()
+        XCTAssertGreaterThanOrEqual(diag.writeCount, 1)
+        XCTAssertNil(diag.lastError)
+    }
+
+    // MARK: - V4-05: Hidden AudioBeatAnalyzer DSP Gate
+
+    func testV4_05_HiddenAudioBeatDSPSkipsAnalysisAndResumesCleanly() {
+        let analyzer = AudioBeatAnalyzer(initialVisualConsumerActive: false)
+        let ctx = AudioTapDSPContext(analyzer: analyzer, generation: 1)
+        ctx.prepare(maxFrames: 1024, sampleRate: 44_100)
+
+        var samples = [Float](repeating: 0, count: 1024)
+        for i in 0..<samples.count {
+            samples[i] = sinf(2 * .pi * 55.0 * Float(i) / 44_100.0) * 0.9
+        }
+
+        samples.withUnsafeMutableBufferPointer { buf in
+            var abl = AudioBufferList(
+                mNumberBuffers: 1,
+                mBuffers: AudioBuffer(
+                    mNumberChannels: 1,
+                    mDataByteSize: UInt32(buf.count * MemoryLayout<Float>.stride),
+                    mData: buf.baseAddress
+                )
+            )
+            // 隐藏态喂 5 个缓冲：必须全部跳过滤波
+            for i in 0..<5 {
+                ctx.analyze(bufferList: &abl, frameCount: buf.count, startMediaTimeSec: Double(i) * 0.023)
+            }
+            XCTAssertEqual(ctx.skippedBufferCount, 5)
+            XCTAssertEqual(ctx.analyzedBufferCount, 0)
+
+            // 恢复可见后再喂 5 个缓冲：应立即恢复分析
+            analyzer.setVisualConsumerActive(true)
+            for i in 5..<10 {
+                ctx.analyze(bufferList: &abl, frameCount: buf.count, startMediaTimeSec: Double(i) * 0.023)
+            }
+            XCTAssertEqual(ctx.analyzedBufferCount, 5)
+        }
+    }
+
+    // MARK: - V4-06: Startup Artwork / StoreID Lookup Uses Single Songs-Only Request Per Storefront
+
+    func testV4_06_LookupItunesTrackUsesSingleSongsOnlyRequestPerStorefront() async {
+        let token = "v4-06-\(UUID().uuidString)"
+        defer { AuditMockURLProtocol.unregister(token: token) }
+
+        AuditMockURLProtocol.register(token: token) { _ in
+            (200, self.jsonData(["results": [[
+                "wrapperType": "track",
+                "kind": "song",
+                "trackId": 1234567,
+                "trackName": "青花瓷",
+                "artistName": "周杰伦",
+                "collectionName": "我很忙",
+                "trackTimeMillis": 239000,
+                "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/100x100bb.jpg",
+            ]]]), 0.005)
+        }
+
+        let hub = makeMockHub(token: token)
+        let hit = await hub.lookupItunesTrack(title: "青花瓷", artist: "周杰伦", storefront: .cn)
+        let urls = AuditMockURLProtocol.urls(for: token)
+        XCTAssertEqual(hit?.rawId, "1234567")
+        XCTAssertEqual(urls.count, 1, "单区命中时仅应发 1 次 entity=song 请求")
+        XCTAssertTrue(urls.first?.contains("entity=song") == true)
+        XCTAssertFalse(urls.contains(where: { $0.contains("entity=album") || $0.contains("entity=musicArtist") }))
+    }
+}
+
+
+extension MusicProfileAndSyncTests {
+    private func song(_ id: String) -> TrackItem {
+        TrackItem(id: "ne:\(id)", rawId: id, backend: "netease", title: id, artist: "Test", album: "Test",
+                  origin: TrackOrigin(provider: "netease", namespace: "song_id", songID: id, storefront: nil))
+    }
+
+    @MainActor
+    func testLocalLibraryActionsNeverWriteOrClearPlatformLike() async throws {
+        let dir = makeTempDir("membership")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let library = LibraryStore(storageDirectory: dir)
+        let player = PlayerStore(library: library, defaults: makeTestDefaults("membership"))
+        let mirror = LibraryMirrorStore(providers: [:], storageDirectory: dir)
+        let scope = try XCTUnwrap(mirror.updateAccount(platform: .netease, accountKey: "1"))
+        let provider = MockFavoriteSyncProvider()
+        let coord = FavoriteCoordinator(library: library, mirrorStore: mirror, providers: [.netease: provider],
+                                        defaults: makeTestDefaults("membership-sync"))
+        let track = song("12")
+        mirror.applyConfirmedFavorite(true, track: track, origin: track.resolvedOrigin, in: scope)
+        XCTAssertTrue(coord.isTrackLiked(track))
+        XCTAssertFalse(player.isTrackInLocalLibrary(track))
+        XCTAssertTrue(player.toggleLocalLibrary(track))
+        XCTAssertEqual(library.favorites.first?.rawId, "12")
+        XCTAssertFalse(player.toggleLocalLibrary(track))
+        XCTAssertTrue(coord.isTrackLiked(track))
+        coord.setSyncEnabled(false, for: .netease)
+        XCTAssertFalse(coord.isTrackLiked(track))
+        coord.toggleFavorite(for: track)
+        XCTAssertTrue(coord.isTrackLiked(track))
+        XCTAssertTrue(player.isTrackInLocalLibrary(track))
+        coord.toggleFavorite(for: track)
+        XCTAssertFalse(coord.isTrackLiked(track))
+        XCTAssertTrue(player.isTrackInLocalLibrary(track))
+        coord.setSyncEnabled(true, for: .netease)
+        XCTAssertTrue(coord.isTrackLiked(track))
+        await coord.waitUntilIdle()
+        XCTAssertTrue(provider.writes.isEmpty)
+        await mirror.flushPersistence()
+        library.flushPendingWrites()
+    }
+
+    @MainActor
+    func testLibraryMigratesLegacyBackupAndPersistsIndependentStars() throws {
+        let dir = makeTempDir("migration")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let library = LibraryStore(storageDirectory: dir)
+        let a = song("1"), b = song("2")
+        let legacy = LibraryBackupBundle(favorites: [a], recent: [])
+        _ = try library.importBackupData(JSONEncoder().encode(legacy), replace: true)
+        XCTAssertTrue(library.isFavorite(a))
+        library.setMembership(false, track: a)
+        library.setMembership(true, track: b)
+        library.flushPendingWrites()
+        let restored = LibraryStore(storageDirectory: dir)
+        XCTAssertTrue(restored.isFavorite(a))
+        XCTAssertFalse(restored.containsTrack(a))
+        XCTAssertFalse(restored.isFavorite(b))
+        XCTAssertTrue(restored.containsTrack(b))
+        let data = try restored.exportBackupData()
+        _ = try library.importBackupData(data, replace: true)
+        XCTAssertTrue(library.isFavorite(a))
+        XCTAssertFalse(library.isFavorite(b))
+        library.flushPendingWrites()
+    }
+
+    @MainActor
+    func testCancelledWriteCannotCommitOrCleanUpReplacement() async throws {
+        let dir = makeTempDir("replacement")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let mirror = LibraryMirrorStore(providers: [:], storageDirectory: dir)
+        _ = mirror.updateAccount(platform: .netease, accountKey: "1")
+        let provider = MockFavoriteSyncProvider()
+        let lib = LibraryStore(storageDirectory: dir)
+        let coord = FavoriteCoordinator(library: lib, mirrorStore: mirror, providers: [.netease: provider],
+                                        defaults: makeTestDefaults("replacement"))
+        var notices: [String] = []
+        coord.onSyncResultNotice = { notices.append($0) }
+        let entered = expectation(description: "first request")
+        var resume: CheckedContinuation<Void, Never>?
+        provider.setHandler = { desired, _, _, _ in
+            if desired {
+                await withCheckedContinuation { resume = $0; entered.fulfill() }
+            } else {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            return .confirmed
+        }
+        let track = song("13")
+        coord.setFavorite(true, for: track)
+        await fulfillment(of: [entered], timeout: 2)
+        coord.setSyncEnabled(false, for: .netease)
+        coord.setSyncEnabled(true, for: .netease)
+        coord.setFavorite(false, for: track)
+        resume?.resume()
+        await coord.waitUntilIdle()
+        XCTAssertEqual(provider.writes.map(\.desired), [true, false])
+        XCTAssertEqual(notices.count, 1)
+        XCTAssertFalse(coord.isTrackLiked(track))
+        await mirror.flushPersistence()
+        lib.flushPendingWrites()
+    }
+
+    @MainActor
+    func testCappedMirrorUpdatesWithoutProvingAbsenceAndUsesTTL() async {
+        let dir = makeTempDir("capped")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let mock = MockAccountLibraryProvider()
+        let mirror = LibraryMirrorStore(providers: [.netease: mock], storageDirectory: dir)
+        let track = song("14")
+        mock.handler = { scope in
+            var snap = PlatformLibrarySnapshot.empty(provider: scope.provider, accountKey: scope.accountKey)
+            snap.coverage = .capped
+            snap.likedSongKeys.insert(track.resolvedOrigin.strictKey)
+            return snap
+        }
+        _ = mirror.updateAccount(platform: .netease, accountKey: "2")
+        await mirror.refresh(platform: .netease)
+        await mirror.refresh(platform: .netease)
+        XCTAssertEqual(mock.callCount, 1)
+        XCTAssertEqual(mirror.remoteFavoriteState(for: track.resolvedOrigin), .liked)
+        XCTAssertEqual(mirror.remoteFavoriteState(for: song("15").resolvedOrigin), .unknown)
+        XCTAssertEqual(RemoteFavoriteState.fromPage(found: false, complete: false), .unknown)
+        XCTAssertEqual(RemoteFavoriteState.fromPage(found: false, complete: true), .unliked)
+        await mirror.flushPersistence()
+    }
+
+    @MainActor
+    func testPersistenceRejectsLateSaveAndMergesColdStartEdits() async throws {
+        let dir = makeTempDir("restore")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let disk = LibraryMirrorPersistenceActor(storageDirectory: dir, debounceNanoseconds: 0)
+        var snap = PlatformLibrarySnapshot.empty(provider: "netease", accountKey: "1")
+        let first = song("16"), second = song("17")
+        snap.snapshotVersion = 8
+        snap.likedTracks = [first]
+        snap.likedSongKeys = [first.resolvedOrigin.strictKey]
+        snap.coverage = .complete
+        await disk.scheduleSave(snap, platform: .netease)
+        snap.snapshotVersion = 7
+        snap.likedTracks = []
+        await disk.scheduleSave(snap, platform: .netease)
+        let mirror = LibraryMirrorStore(providers: [:], storageDirectory: dir)
+        let scope = try XCTUnwrap(mirror.updateAccount(platform: .netease, accountKey: "1"))
+        mirror.applyConfirmedFavorite(true, track: second, origin: second.resolvedOrigin, in: scope)
+        await mirror.flushPersistence()
+        let loaded = await disk.loadSnapshot(platform: .netease, accountKey: "1")
+        XCTAssertEqual(loaded?.likedTracks.map(\.rawId), ["17", "16"])
+        XCTAssertEqual(loaded?.coverage, .complete)
+    }
+
+    @MainActor
+    func testDuplicateQueueKeepsSelectedOccurrenceThroughTail() throws {
+        let dir = makeTempDir("duplicate")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let player = PlayerStore(library: LibraryStore(storageDirectory: dir), defaults: makeTestDefaults("duplicate"))
+        defer { player.audio.stopForTrackSwitch() }
+        let a = BuiltInDemoTracks.all[0], b = BuiltInDemoTracks.all[1]
+        player.playTrack(a, inQueue: [a,b,a], at: 2)
+        XCTAssertEqual(player.queueIndex, 2)
+        player.previousTrack()
+        XCTAssertEqual(player.queueIndex, 1)
+        player.nextTrack()
+        XCTAssertEqual(player.queueIndex, 2)
+        player.repeatMode = .off
+        try XCTUnwrap(player.audio.onTrackEnded)()
+        XCTAssertEqual(player.queueIndex, 2)
+        XCTAssertFalse(player.isPlaying)
+    }
+
+    @MainActor
+    func testWebStageRestoresColdAndWarmMetalTracksAndClock() {
+        var events: [String] = []
+        let stage = LyricStageController { method, payload in
+            if method == "loadTrack" { events.append(payload["title"] as? String ?? "") }
+            if method == "syncClock" { events.append(String(payload["positionSec"] as? Double ?? -1)) }
+        }
+        for i in 1...2 {
+            if i == 2 { stage.setBackend(.metal) }
+            stage.loadTrack(id: "\(i)", title: "t\(i)", artist: "a", album: "b", durationSec: 12, coverDataUrl: nil,
+                            lyricFormat: .lrc, lyricContent: "", translationLrc: nil, manualGlowTrackKey: nil)
+            stage.syncClock(trackKey: "\(i)", positionSec: Double(i), durationSec: 12, isPlaying: false, timelineSeq: i)
+            stage.setBackend(.webgl2)
+            if i == 1 { stage.handleReady() }
+        }
+        XCTAssertEqual(events, ["t1", "1.0", "t2", "2.0"])
+    }
+
+    func testLyricsCleanupDoesNotEvictLongLivedIndexes() throws {
+        let dir = makeTempDir("cleanup")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let index = dir.appendingPathComponent("lunabeat-songs.json")
+        try Data("[]".utf8).write(to: index)
+        try FileManager.default.setAttributes([.modificationDate: Date.distantPast], ofItemAtPath: index.path)
+        for i in 0...500 { try Data().write(to: dir.appendingPathComponent("v1-\(i).json")) }
+        NativeLyricsService.pruneDiskCacheDirectory(dir)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: index.path))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path).count, 501)
+    }
+
+    func testReleaseOrderingUsesMonthDayAndNegativeTimestamps() {
+        let cards = ["2024年9月2日", "2024年12月2日", "2024-12-10"].map {
+            CatalogCard(id: $0, kind: "album", backend: "qq", title: $0, subtitle: "", artworkUrl: "", releaseDate: $0, releaseYear: "2024")
+        }
+        XCTAssertEqual(AppleCatalogService.classifyArtistReleases(cards).0?.title, "2024-12-10")
+        XCTAssertEqual(AppleCatalogService.formatChineseDate(millis: -315619200000).year, "1960")
+    }
+
+    func testCompactLandscapeDoesNotUseTabletGeometry() {
+        let phone = CGSize(width: 844, height: 390)
+        XCTAssertFalse(PlayerLayout.tabletSplit(phone))
+        XCTAssertTrue(PlayerLayout.shortLandscape(phone))
+        let tablet = CGSize(width: 1366, height: 1024)
+        XCTAssertTrue(PlayerLayout.tabletSplit(tablet))
+        XCTAssertLessThan(PlayerLayout.lyricStart(tablet), tablet.width * 0.46)
+        XCTAssertEqual(PlayerLayout.lyricStart(CGSize(width: 768, height: 1024)), 0)
+    }
+}
+
+extension AuditV4PerformanceAndSyncTests {
+    func testOfflineIdentityIsBoundToVerifiedCookieAndRejectsMismatchedUID() async throws {
+        let token = UUID().uuidString
+        let credentials = KeychainCredentialStore(service: token, backend: TestMemoryCredentialBackend(),
+                                                  legacyDefaults: UserDefaults(suiteName: token)!)
+        defer { AuditMockURLProtocol.unregister(token: token) }
+        AuditMockURLProtocol.register(token: token) { _ in
+            (200, self.jsonData(["code": 200, "profile": ["userId": 42, "nickname": "test"]]), 0)
+        }
+        let service = NativeNeteaseService(credentials: credentials, session: AuditMockURLProtocol.makeSession(token: token))
+        _ = await service.saveCookie("MUSIC_U=test-a")
+        let verified = await service.verifyAccount()
+        XCTAssertEqual(verified.uid, 42)
+        AuditMockURLProtocol.register(token: token) { _ in (500, Data(), 0) }
+        let offline = await service.verifyAccount()
+        XCTAssertEqual(offline.uid, 42)
+        _ = await service.saveCookie("MUSIC_U=test-b")
+        let changed = await service.verifyAccount()
+        XCTAssertFalse(changed.loggedIn)
+        let before = AuditMockURLProtocol.urls(for: token).count
+        do {
+            _ = try await service.setSongFavorite(songId: "123", like: true, uid: 42)
+            XCTFail("Mismatched account must be rejected before any request")
+        } catch { XCTAssertEqual((error as NSError).code, 401) }
+        XCTAssertEqual(AuditMockURLProtocol.urls(for: token).count, before)
+    }
+}
+
+
+extension AuditV4PerformanceAndSyncTests {
+    func testQQReadbackUsesOnePageAndDoesNotConfirmMissingTrack() async throws {
+        let token = UUID().uuidString
+        defer { AuditMockURLProtocol.unregister(token: token) }
+        let store = KeychainCredentialStore(service: token, backend: TestMemoryCredentialBackend(),
+                                            legacyDefaults: UserDefaults(suiteName: token)!)
+        let service = NativeQqService(credentials: store, session: AuditMockURLProtocol.makeSession(token: token))
+        _ = await service.saveCookie("uin=12345678; qm_keyst=test")
+        let items = (1...100).map { ["mid": "song\($0)", "title": "Test"] }
+        AuditMockURLProtocol.register(token: token) { _ in
+            (200, self.jsonData(["pl": ["code": 0, "data": ["songlist": items, "total_song_num": 6000]]]), 0)
+        }
+        let origin = TrackOrigin(provider: "qq", namespace: "song_mid", songID: "other", storefront: nil)
+        let state = try await service.favoriteStatus(origin: origin, disstid: "1234", accountKey: "12345678")
+        XCTAssertEqual(state, .unknown)
+        XCTAssertEqual(AuditMockURLProtocol.urls(for: token).count, 1)
+    }
+
+    func testQQAndKugouAccountMismatchStopsBeforeNetwork() async throws {
+        let token = UUID().uuidString
+        defer { AuditMockURLProtocol.unregister(token: token) }
+        AuditMockURLProtocol.register(token: token) { _ in throw URLError(.unsupportedURL) }
+        let store = KeychainCredentialStore(service: token, backend: TestMemoryCredentialBackend(),
+                                            legacyDefaults: UserDefaults(suiteName: token)!)
+        let session = AuditMockURLProtocol.makeSession(token: token)
+        let qq = NativeQqService(credentials: store, session: session)
+        let kg = NativeKugouService(credentials: store, session: session)
+        _ = await qq.saveCookie("uin=12345678; qm_keyst=test")
+        await kg.persistSession(.init(token: "mock", userid: "12345678", nickname: "Test", avatarUrl: "", dfid: "-"))
+        let track = TrackItem(id: "test", rawId: "123", backend: "qq", title: "T", artist: "A", album: "")
+        do {
+            _ = try await qq.setSongFavorite(track: track, like: true, expectedAccountKey: "99")
+            XCTFail("QQ stale account")
+        } catch { XCTAssertEqual((error as NSError).code, 401) }
+        do {
+            _ = try await kg.setSongFavorite(track: track, like: false, likedFileIdHint: "3", expectedAccountKey: "99")
+            XCTFail("Kugou stale account")
+        } catch { XCTAssertEqual((error as NSError).code, 401) }
+        XCTAssertTrue(AuditMockURLProtocol.urls(for: token).isEmpty)
+    }
+
+    func testKugouCrossPlatformRecoveryDoesNotRequeryOriginalProvider() async {
+        let token = UUID().uuidString
+        defer { AuditMockURLProtocol.unregister(token: token) }
+        AuditMockURLProtocol.register(token: token) { _ in (200, self.jsonData([:]), 0) }
+        let track = TrackItem(id: "kg:123", rawId: "123", backend: "kugou", title: "Test", artist: "Test", album: "")
+        let result = await makeMockHub(token: token).resolveTrackStream(
+            track: track, neteaseQuality: .standard, qqQuality: .mp3_128, skipOriginal: true
+        )
+        XCTAssertNil(result)
+        let requests = AuditMockURLProtocol.urls(for: token)
+        XCTAssertTrue(requests.contains { $0.contains("qq.com") })
+        XCTAssertTrue(requests.contains { $0.contains("163.com") })
+        XCTAssertFalse(requests.contains { $0.contains("kugou.com") })
+    }
+}
+
+extension MusicProfileAndSyncTests {
+    @MainActor
+    func testRemovingKugouLikeInvalidatesEntryID() async throws {
+        let dir = makeTempDir("fileID")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let mirror = LibraryMirrorStore(providers: [:], storageDirectory: dir)
+        let scope = try XCTUnwrap(mirror.updateAccount(platform: .kugou, accountKey: "1"))
+        let origin = TrackOrigin(provider: "kugou", namespace: "hash", songID: "ABC", storefront: nil)
+        mirror.cacheKugouFileId("101", forHash: "ABC", in: scope)
+        mirror.cacheKugouFileId("<null>", forHash: "ABC", in: scope)
+        XCTAssertEqual(mirror.snapshot(for: .kugou)?.kugouFileIdByHash["abc"], "101")
+        mirror.applyConfirmedFavorite(false, track: song("1"), origin: origin, in: scope)
+        await mirror.flushPersistence()
+        XCTAssertNil(mirror.snapshot(for: .kugou)?.kugouFileIdByHash["abc"])
+    }
+}

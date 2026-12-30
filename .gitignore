@@ -1,0 +1,37 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Xcode user data & build outputs
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+DerivedData/
+build/
+.build/
+dist/
+*.xcarchive
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.hmap
+*.log
+*.xcresult
+
+# Swift Package Manager
+.swiftpm/
+
+# Code signing & certificates
+*.p12
+*.mobileprovision
+*.cer
+*.pem
+*.key
+
+# Local secrets & environment files
+.env
+.env.*
