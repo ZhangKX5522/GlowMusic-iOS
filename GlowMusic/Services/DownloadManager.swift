@@ -52,11 +52,38 @@ private final class DownloadIndexWriter: @unchecked Sendable {
     }
 }
 
-/// URLSessionDownloadDelegate 桥接器（隔离非 MainActor 回调，支持流式磁盘下载、HTTP 206 断点续传与 403/410 过期链接识别）
+/// 系统后台 URLSession 唤醒完成回调注册表：
+/// 配合 `GlowMusicAppDelegate.application(_:handleEventsForBackgroundURLSession:completionHandler:)` 使用，
+/// 在锁屏/退后台完成流式下载落盘后通过 `urlSessionDidFinishEvents(forBackgroundURLSession:)` 安全交还控制权给系统。
+final class DownloadBackgroundSessionCoordinator: @unchecked Sendable {
+    static let shared = DownloadBackgroundSessionCoordinator()
+
+    private let lock = NSLock()
+    private var handlers: [String: () -> Void] = [:]
+
+    func registerCompletionHandler(_ handler: @escaping () -> Void, for identifier: String) {
+        lock.lock()
+        handlers[identifier] = handler
+        lock.unlock()
+    }
+
+    func completeEvents(for identifier: String) {
+        lock.lock()
+        let handler = handlers.removeValue(forKey: identifier)
+        lock.unlock()
+        guard let handler else { return }
+        DispatchQueue.main.async {
+            handler()
+        }
+    }
+}
+
+/// URLSessionDownloadDelegate 桥接器（隔离非 MainActor 回调，支持后台保活流式磁盘下载、HTTP 206 断点续传与 403/410 过期链接识别）
 private final class DownloadSessionDelegateBridge: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     var onProgress: (@Sendable (String, Int64, Int64) -> Void)?
     var onFinished: (@Sendable (String, URL, Int?, String?) -> Void)?
     var onFailed: (@Sendable (String, Error, Data?) -> Void)?
+    var onBackgroundEventsFinished: (@Sendable (String) -> Void)?
 
     private let taskMapLock = NSLock()
     private var recordIdByTaskId: [Int: String] = [:]
@@ -67,18 +94,18 @@ private final class DownloadSessionDelegateBridge: NSObject, URLSessionDownloadD
         taskMapLock.unlock()
     }
 
-    func unregister(taskId: Int) -> String? {
+    func unregister(task: URLSessionTask) -> String? {
         taskMapLock.lock()
-        let rid = recordIdByTaskId.removeValue(forKey: taskId)
+        let mapped = recordIdByTaskId.removeValue(forKey: task.taskIdentifier)
         taskMapLock.unlock()
-        return rid
+        return mapped ?? task.taskDescription
     }
 
-    func lookup(taskId: Int) -> String? {
+    func lookup(task: URLSessionTask) -> String? {
         taskMapLock.lock()
-        let rid = recordIdByTaskId[taskId]
+        let mapped = recordIdByTaskId[task.taskIdentifier]
         taskMapLock.unlock()
-        return rid
+        return mapped ?? task.taskDescription
     }
 
     func urlSession(
@@ -88,7 +115,7 @@ private final class DownloadSessionDelegateBridge: NSObject, URLSessionDownloadD
         totalBytesWritten: Int64,
         totalBytesExpectedToWrite: Int64
     ) {
-        guard let rid = lookup(taskId: downloadTask.taskIdentifier) else { return }
+        guard let rid = lookup(task: downloadTask) else { return }
         onProgress?(rid, totalBytesWritten, totalBytesExpectedToWrite)
     }
 
@@ -97,7 +124,7 @@ private final class DownloadSessionDelegateBridge: NSObject, URLSessionDownloadD
         downloadTask: URLSessionDownloadTask,
         didFinishDownloadingTo location: URL
     ) {
-        guard let rid = lookup(taskId: downloadTask.taskIdentifier) else { return }
+        guard let rid = lookup(task: downloadTask) else { return }
         let http = downloadTask.response as? HTTPURLResponse
         let statusCode = http?.statusCode
         let mime = http?.mimeType
@@ -116,11 +143,16 @@ private final class DownloadSessionDelegateBridge: NSObject, URLSessionDownloadD
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let rid = unregister(taskId: task.taskIdentifier) else { return }
+        guard let rid = unregister(task: task) else { return }
         guard let error else { return }
         let nsErr = error as NSError
         let resumeData = nsErr.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
         onFailed?(rid, error, resumeData)
+    }
+
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        guard let identifier = session.configuration.identifier else { return }
+        onBackgroundEventsFinished?(identifier)
     }
 }
 
@@ -131,10 +163,15 @@ private final class DownloadSessionDelegateBridge: NSObject, URLSessionDownloadD
 @Observable
 @MainActor
 final class DownloadManager {
+    static var backgroundSessionIdentifier: String {
+        "\(Bundle.main.bundleIdentifier ?? "com.glowmusic.app").downloads.bg"
+    }
+
     private(set) var records: [DownloadedRecord] = []
     var settings: DownloadSettings = .default
 
     let rootDirectory: URL
+    private let useBackgroundSession: Bool
     private let audioDirectory: URL
     private let resumeDirectory: URL
     private let indexFileURL: URL
@@ -144,6 +181,7 @@ final class DownloadManager {
 
     private let delegateBridge = DownloadSessionDelegateBridge()
     private var urlSession: URLSession!
+    @ObservationIgnored private let liveActivity: DownloadLiveActivityCoordinator?
     @ObservationIgnored private var activeTasks: [String: URLSessionDownloadTask] = [:]
     @ObservationIgnored private var activeResolveTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var retryFreshURLRecordIds: Set<String> = []
@@ -158,10 +196,15 @@ final class DownloadManager {
     init(
         storageDirectory: URL? = nil,
         defaults: UserDefaults = .standard,
-        streamResolver: StreamResolver? = nil
+        streamResolver: StreamResolver? = nil,
+        useBackgroundSession: Bool? = nil
     ) {
         self.defaults = defaults
         self.customStreamResolver = streamResolver
+        let isProduction = (storageDirectory == nil)
+        let enableBg = useBackgroundSession ?? isProduction
+        self.useBackgroundSession = enableBg
+        self.liveActivity = isProduction ? DownloadLiveActivityCoordinator() : nil
         let baseDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         let root = storageDirectory ?? baseDir.appendingPathComponent("GlowMusic/Downloads", isDirectory: true)
@@ -173,8 +216,11 @@ final class DownloadManager {
 
         prepareDirectories()
         loadSettings()
-        configureURLSession()
         loadIndexFromDisk()
+        configureURLSession()
+        if enableBg {
+            reattachExistingBackgroundTasks()
+        }
     }
 
     // MARK: - Computed Views & Storage Stats
@@ -266,7 +312,7 @@ final class DownloadManager {
         if let data = try? JSONEncoder().encode(clamped) {
             defaults.set(data, forKey: settingsKey)
         }
-        if wifiChanged {
+        if wifiChanged && !useBackgroundSession {
             reconfigureSessionForNetworkPolicy()
         }
         scheduleNextDownloadsIfNeeded()
@@ -283,6 +329,7 @@ final class DownloadManager {
     /// 批量加入下载队列（自动去重已完成/进行中曲目；支持歌曲播放列表与播客单集）
     @discardableResult
     func enqueueBatch(_ tracks: [TrackItem], sourceGroupTitle: String? = nil) -> (enqueued: Int, skippedExisting: Int) {
+        var enqueuedIds: [String] = []
         var enqueued = 0
         var skipped = 0
         var seenInBatch = Set<String>()
@@ -311,6 +358,7 @@ final class DownloadManager {
                 if let group = sourceGroupTitle, !group.isEmpty {
                     records[idx].sourceGroupTitle = group
                 }
+                enqueuedIds.append(key)
                 enqueued += 1
                 continue
             }
@@ -327,12 +375,15 @@ final class DownloadManager {
                 totalBytes: item.fileSizeBytes ?? 0
             )
             records.insert(rec, at: 0)
+            enqueuedIds.append(key)
             enqueued += 1
         }
 
         if enqueued > 0 {
             rebuildIndexMap()
             saveIndexNow()
+            liveActivity?.noteBatchEnqueued(recordIds: enqueuedIds, groupTitle: sourceGroupTitle)
+            liveActivity?.sync(records: records, force: true)
             scheduleNextDownloadsIfNeeded()
         }
         return (enqueued, skipped)
@@ -356,6 +407,7 @@ final class DownloadManager {
         if records[idx].state != .completed {
             records[idx].state = .paused
             saveIndexNow()
+            liveActivity?.sync(records: records, force: true)
         }
         scheduleNextDownloadsIfNeeded()
     }
@@ -366,6 +418,8 @@ final class DownloadManager {
         records[idx].state = .queued
         records[idx].errorMessage = nil
         saveIndexNow()
+        liveActivity?.noteBatchEnqueued(recordIds: [recordId], groupTitle: records[idx].sourceGroupTitle)
+        liveActivity?.sync(records: records, force: true)
         scheduleNextDownloadsIfNeeded()
     }
 
@@ -373,30 +427,35 @@ final class DownloadManager {
         for rec in records where rec.state.isActiveOrPending {
             pause(recordId: rec.id)
         }
+        liveActivity?.sync(records: records, force: true)
     }
 
     func resumeAll() {
-        var changed = false
+        var resumedIds: [String] = []
         for i in records.indices where records[i].state == .paused || records[i].state == .failed {
             records[i].state = .queued
             records[i].errorMessage = nil
-            changed = true
+            resumedIds.append(records[i].id)
         }
-        if changed {
+        if !resumedIds.isEmpty {
             saveIndexNow()
+            liveActivity?.noteBatchEnqueued(recordIds: resumedIds, groupTitle: nil)
+            liveActivity?.sync(records: records, force: true)
             scheduleNextDownloadsIfNeeded()
         }
     }
 
     func retryAllFailed() {
-        var changed = false
+        var retriedIds: [String] = []
         for i in records.indices where records[i].state == .failed {
             records[i].state = .queued
             records[i].errorMessage = nil
-            changed = true
+            retriedIds.append(records[i].id)
         }
-        if changed {
+        if !retriedIds.isEmpty {
             saveIndexNow()
+            liveActivity?.noteBatchEnqueued(recordIds: retriedIds, groupTitle: nil)
+            liveActivity?.sync(records: records, force: true)
             scheduleNextDownloadsIfNeeded()
         }
     }
@@ -416,6 +475,7 @@ final class DownloadManager {
             records.remove(at: idx)
             rebuildIndexMap()
             saveIndexNow()
+            liveActivity?.sync(records: records, force: true)
         }
         scheduleNextDownloadsIfNeeded()
     }
@@ -516,10 +576,12 @@ final class DownloadManager {
             records[idx].state = .downloading
             records[idx].errorMessage = nil
             let task = urlSession.downloadTask(withResumeData: resumeData)
+            task.taskDescription = recordId
             delegateBridge.register(taskId: task.taskIdentifier, recordId: recordId)
             activeTasks[recordId] = task
             task.resume()
             saveIndexNow()
+            liveActivity?.sync(records: records, force: true)
             return
         }
 
@@ -583,12 +645,14 @@ final class DownloadManager {
                 self.records[curIdx].state = .restricted
                 self.records[curIdx].errorMessage = reason
                 self.saveIndexNow()
+                self.liveActivity?.sync(records: self.records, force: true)
                 self.scheduleNextDownloadsIfNeeded()
 
             case .failed(let reason):
                 self.records[curIdx].state = .failed
                 self.records[curIdx].errorMessage = reason
                 self.saveIndexNow()
+                self.liveActivity?.sync(records: self.records, force: true)
                 self.scheduleNextDownloadsIfNeeded()
 
             case .ready(let stream):
@@ -604,10 +668,12 @@ final class DownloadManager {
                     req.setValue(v, forHTTPHeaderField: k)
                 }
                 let task = self.urlSession.downloadTask(with: req)
+                task.taskDescription = recordId
                 self.delegateBridge.register(taskId: task.taskIdentifier, recordId: recordId)
                 self.activeTasks[recordId] = task
                 task.resume()
                 self.saveIndexNow()
+                self.liveActivity?.sync(records: self.records, force: true)
             }
         }
     }
@@ -628,6 +694,7 @@ final class DownloadManager {
         } else if records[idx].totalBytes > 0 {
             records[idx].progress = min(0.99, Double(bytesWritten) / Double(records[idx].totalBytes))
         }
+        liveActivity?.sync(records: records, force: false)
     }
 
     private func handleFinished(recordId: String, tempFileURL: URL, statusCode: Int?, mimeType: String?) {
@@ -741,6 +808,7 @@ final class DownloadManager {
             saveIndexNow()
         }
 
+        liveActivity?.sync(records: records, force: true)
         scheduleNextDownloadsIfNeeded()
     }
 
@@ -750,6 +818,7 @@ final class DownloadManager {
 
         let nsErr = error as NSError
         if nsErr.domain == NSURLErrorDomain && nsErr.code == NSURLErrorCancelled {
+            liveActivity?.sync(records: records, force: true)
             scheduleNextDownloadsIfNeeded()
             return
         }
@@ -763,6 +832,7 @@ final class DownloadManager {
             records[idx].errorMessage = error.localizedDescription
             saveIndexNow()
         }
+        liveActivity?.sync(records: records, force: true)
         scheduleNextDownloadsIfNeeded()
     }
 
@@ -791,17 +861,58 @@ final class DownloadManager {
                 self?.handleFailed(recordId: rid, error: err, resumeData: resumeData)
             }
         }
+        delegateBridge.onBackgroundEventsFinished = { identifier in
+            DownloadBackgroundSessionCoordinator.shared.completeEvents(for: identifier)
+        }
         reconfigureSessionForNetworkPolicy()
     }
 
     private func reconfigureSessionForNetworkPolicy() {
-        let cfg = URLSessionConfiguration.default
-        cfg.allowsCellularAccess = !settings.wifiOnly
+        let cfg: URLSessionConfiguration
+        if useBackgroundSession {
+            cfg = URLSessionConfiguration.background(withIdentifier: Self.backgroundSessionIdentifier)
+            cfg.isDiscretionary = false
+            cfg.sessionSendsLaunchEvents = true
+            // 后台会话不允许轻易销毁重建，仅 Wi-Fi 策略通过每条 URLRequest.allowsCellularAccess 实时生效
+            cfg.allowsCellularAccess = true
+        } else {
+            cfg = URLSessionConfiguration.default
+            cfg.allowsCellularAccess = !settings.wifiOnly
+        }
         cfg.waitsForConnectivity = true
         cfg.timeoutIntervalForRequest = 30
-        cfg.timeoutIntervalForResource = 3600
+        cfg.timeoutIntervalForResource = 7200
         cfg.httpMaximumConnectionsPerHost = 4
         urlSession = URLSession(configuration: cfg, delegate: delegateBridge, delegateQueue: nil)
+    }
+
+    /// 冷启或后台唤醒后自动接管仍在系统后台守护进程中运行的下载任务，避免任务失联或被误标为已暂停
+    private func reattachExistingBackgroundTasks() {
+        urlSession.getAllTasks { [weak self] tasks in
+            let downloads = tasks.compactMap { $0 as? URLSessionDownloadTask }
+            guard !downloads.isEmpty else { return }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                var reattachedIds: [String] = []
+                for task in downloads {
+                    guard task.state == .running || task.state == .suspended,
+                          let rid = task.taskDescription,
+                          let idx = self.recordIndexById[rid],
+                          self.records.indices.contains(idx) else { continue }
+                    self.delegateBridge.register(taskId: task.taskIdentifier, recordId: rid)
+                    self.activeTasks[rid] = task
+                    if task.state == .running {
+                        self.records[idx].state = .downloading
+                        reattachedIds.append(rid)
+                    }
+                }
+                if !reattachedIds.isEmpty {
+                    self.saveIndexNow()
+                    self.liveActivity?.noteBatchEnqueued(recordIds: reattachedIds, groupTitle: nil)
+                    self.liveActivity?.sync(records: self.records, force: true)
+                }
+            }
+        }
     }
 
     private func loadSettings() {

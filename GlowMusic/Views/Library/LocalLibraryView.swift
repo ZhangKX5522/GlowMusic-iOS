@@ -17,6 +17,7 @@ struct LocalLibraryView: View {
     @State private var selectedKeys: Set<String> = []
 
     @State private var showAudioImporter: Bool = false
+    @State private var showWiFiTransferSheet: Bool = false
     @State private var editingTrack: TrackItem? = nil
     @State private var addToPlaylistTracks: [TrackItem]? = nil
     @State private var importBanner: String? = nil
@@ -31,24 +32,36 @@ struct LocalLibraryView: View {
             // 导入与存储概览区
             Section {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("本机曲库：\(localAudio.tracks.count) 首")
-                                .font(.headline)
-                            Text("占用空间 \(DownloadsManagerView.formatBytes(localAudio.totalBytes)) · 离线零流量直播")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("本机曲库：\(localAudio.tracks.count) 首")
+                            .font(.headline)
+                        Text("占用空间 \(DownloadsManagerView.formatBytes(localAudio.totalBytes)) · 离线零流量直播")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    GlassEffectContainer(spacing: 10) {
+                        HStack(spacing: 10) {
+                            GlassCapsuleActionButton(
+                                title: localAudio.isImporting ? "导入中..." : "导入文件",
+                                systemImage: "folder.badge.plus",
+                                tint: .accentColor,
+                                prominent: true,
+                                fullWidth: true
+                            ) {
+                                showAudioImporter = true
+                            }
+                            .disabled(localAudio.isImporting)
+
+                            GlassCapsuleActionButton(
+                                title: "Wi-Fi 传歌",
+                                systemImage: "wifi",
+                                foreground: .accentColor,
+                                fullWidth: true
+                            ) {
+                                showWiFiTransferSheet = true
+                            }
                         }
-                        Spacer()
-                        GlassCapsuleActionButton(
-                            title: localAudio.isImporting ? "导入中..." : "导入音乐",
-                            systemImage: "folder.badge.plus",
-                            tint: .accentColor,
-                            prominent: true
-                        ) {
-                            showAudioImporter = true
-                        }
-                        .disabled(localAudio.isImporting)
                     }
 
                     if localAudio.isImporting {
@@ -100,7 +113,7 @@ struct LocalLibraryView: View {
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
                 }
             } footer: {
-                Text("支持 MP3 / M4A / FLAC / WAV / AIFF / AAC 及整个文件夹导入，也可通过「文件」App 或隔空投送选择用 Glow Music 打开；同目录同名 .lrc / .ttml 歌词将自动匹配。")
+                Text("支持「文件」导入、隔空投送及局域网 Wi-Fi 拖入整个文件夹（按文件夹自动建歌单）；同目录同名 .lrc / .ttml 歌词自动匹配。")
             }
 
             if localAudio.tracks.isEmpty {
@@ -108,7 +121,7 @@ struct LocalLibraryView: View {
                     ContentUnavailableView {
                         Label("尚未导入本地音乐", systemImage: "music.note.house")
                     } description: {
-                        Text("点击上方「导入音乐」从手机「文件」或 iCloud 盘批量导入本地无损与高品音频。")
+                        Text("点击上方「导入文件」或「Wi-Fi 传歌」批量导入本地无损与高品音频。")
                     }
                     .listRowBackground(Color.clear)
                 }
@@ -142,19 +155,21 @@ struct LocalLibraryView: View {
                                 }
                             }
                         } label: {
-                            Label("排序：\(sortOrder.label)", systemImage: "arrow.up.arrow.down")
+                            Label(sortOrder.label, systemImage: "arrow.up.arrow.down")
                                 .font(.subheadline)
+                                .lineLimit(1)
                         }
 
-                        Spacer()
+                        Spacer(minLength: 8)
 
-                        Button(isMultiSelecting ? "完成多选" : "批量管理") {
+                        Button(isMultiSelecting ? "完成" : "批量管理") {
                             withAnimation {
                                 isMultiSelecting.toggle()
                                 if !isMultiSelecting { selectedKeys.removeAll() }
                             }
                         }
                         .font(.subheadline.weight(.medium))
+                        .fixedSize()
 
                         if sortOrder == .manual && searchText.isEmpty {
                             Button(editMode == .active ? "完成" : "拖拽") {
@@ -168,7 +183,7 @@ struct LocalLibraryView: View {
 
                     if isMultiSelecting {
                         HStack(spacing: 10) {
-                            Button(selectedKeys.count == items.count ? "取消全选" : "全选 (\(items.count))") {
+                            Button(selectedKeys.count == items.count ? "全不选" : "全选") {
                                 if selectedKeys.count == items.count {
                                     selectedKeys.removeAll()
                                 } else {
@@ -176,11 +191,12 @@ struct LocalLibraryView: View {
                                 }
                             }
                             .font(.caption.weight(.semibold))
+                            .fixedSize()
 
-                            Spacer()
+                            Spacer(minLength: 4)
 
                             GlassCapsuleActionButton(
-                                title: "加入列表 (\(selectedKeys.count))",
+                                title: "加歌单 (\(selectedKeys.count))",
                                 systemImage: "text.badge.plus",
                                 tint: .accentColor,
                                 prominent: true
@@ -240,6 +256,9 @@ struct LocalLibraryView: View {
             case .failure(let err):
                 importBanner = "导入取消：\(err.localizedDescription)"
             }
+        }
+        .sheet(isPresented: $showWiFiTransferSheet) {
+            WiFiTransferSheetView()
         }
         .sheet(item: $editingTrack) { track in
             EditLocalTrackMetadataSheet(track: track)

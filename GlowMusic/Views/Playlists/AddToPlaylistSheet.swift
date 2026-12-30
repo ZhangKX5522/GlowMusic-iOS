@@ -37,7 +37,7 @@ struct AddToPlaylistSheet: View {
                                     withAnimation { showCreateInline = false }
                                 }
                                 GlassCapsuleActionButton(
-                                    title: "创建并加入 (\(tracks.count))",
+                                    title: "创建歌单",
                                     systemImage: "plus.circle.fill",
                                     tint: .accentColor,
                                     prominent: true,
@@ -61,7 +61,7 @@ struct AddToPlaylistSheet: View {
                             newKind = suggestedKind
                             withAnimation { showCreateInline = true }
                         } label: {
-                            Label("新建播放列表并加入 \(tracks.count) 项", systemImage: "plus.circle.fill")
+                            Label("新建歌单", systemImage: "plus.circle.fill")
                                 .font(.body.weight(.medium))
                                 .foregroundStyle(Color.accentColor)
                         }

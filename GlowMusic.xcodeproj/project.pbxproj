@@ -120,6 +120,28 @@
 		BB220001CC330001DD440023 /* LocalAudioImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440115 /* LocalAudioImporter.swift */; };
 		BB220001CC330001DD440024 /* LocalLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440116 /* LocalLibraryView.swift */; };
 		BB220001CC330001DD440025 /* LocalImporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440117 /* LocalImporterTests.swift */; };
+		CC330001DD440001EE550001 /* PlayerCatalogCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550101 /* PlayerCatalogCoordinator.swift */; };
+		CC330001DD440001EE550201 /* PlayerCatalogCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550101 /* PlayerCatalogCoordinator.swift */; };
+		CC330001DD440001EE550002 /* PlayerPlaylistCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550102 /* PlayerPlaylistCoordinator.swift */; };
+		CC330001DD440001EE550202 /* PlayerPlaylistCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550102 /* PlayerPlaylistCoordinator.swift */; };
+		CC330001DD440001EE550003 /* PlayerPlaybackCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550103 /* PlayerPlaybackCoordinator.swift */; };
+		CC330001DD440001EE550203 /* PlayerPlaybackCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550103 /* PlayerPlaybackCoordinator.swift */; };
+		CC330001DD440001EE550004 /* PlayerLyricCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550104 /* PlayerLyricCoordinator.swift */; };
+		CC330001DD440001EE550204 /* PlayerLyricCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550104 /* PlayerLyricCoordinator.swift */; };
+		CC330001DD440001EE550005 /* NowPlayingControlsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550105 /* NowPlayingControlsViews.swift */; };
+		CC330001DD440001EE550006 /* NowPlayingAuxiliaryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550106 /* NowPlayingAuxiliaryViews.swift */; };
+		CC330001DD440001EE550007 /* LibraryPlatformHubViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550107 /* LibraryPlatformHubViews.swift */; };
+		CC330001DD440001EE550008 /* LibraryTrackListViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550108 /* LibraryTrackListViews.swift */; };
+		DD440001EE550001FF660001 /* DownloadActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD440001EE550001FF660101 /* DownloadActivityAttributes.swift */; };
+		DD440001EE550001FF660002 /* DownloadActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD440001EE550001FF660101 /* DownloadActivityAttributes.swift */; };
+		DD440001EE550001FF660003 /* DownloadActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD440001EE550001FF660101 /* DownloadActivityAttributes.swift */; };
+		DD440001EE550001FF660004 /* DownloadLiveActivityCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD440001EE550001FF660102 /* DownloadLiveActivityCoordinator.swift */; };
+		DD440001EE550001FF660005 /* DownloadLiveActivityCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD440001EE550001FF660102 /* DownloadLiveActivityCoordinator.swift */; };
+		DD440001EE550001FF660006 /* WiFiTransferServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD440001EE550001FF660103 /* WiFiTransferServer.swift */; };
+		DD440001EE550001FF660007 /* WiFiTransferSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD440001EE550001FF660104 /* WiFiTransferSheetView.swift */; };
+		DD440001EE550001FF660008 /* GlowMusicWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD440001EE550001FF660105 /* GlowMusicWidgetsBundle.swift */; };
+		DD440001EE550001FF660009 /* DownloadLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD440001EE550001FF660106 /* DownloadLiveActivityWidget.swift */; };
+		DD440001EE550001FF660010 /* GlowMusicWidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = DD440001EE550001FF660108 /* GlowMusicWidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -199,7 +221,47 @@
 		BB220001CC330001DD440115 /* LocalAudioImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Services/LocalAudioImporter.swift"; sourceTree = "<group>"; };
 		BB220001CC330001DD440116 /* LocalLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Views/Library/LocalLibraryView.swift"; sourceTree = "<group>"; };
 		BB220001CC330001DD440117 /* LocalImporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalImporterTests.swift; sourceTree = "<group>"; };
+		CC330001DD440001EE550101 /* PlayerCatalogCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Services/Player/PlayerCatalogCoordinator.swift"; sourceTree = "<group>"; };
+		CC330001DD440001EE550102 /* PlayerPlaylistCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Services/Player/PlayerPlaylistCoordinator.swift"; sourceTree = "<group>"; };
+		CC330001DD440001EE550103 /* PlayerPlaybackCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Services/Player/PlayerPlaybackCoordinator.swift"; sourceTree = "<group>"; };
+		CC330001DD440001EE550104 /* PlayerLyricCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Services/Player/PlayerLyricCoordinator.swift"; sourceTree = "<group>"; };
+		CC330001DD440001EE550105 /* NowPlayingControlsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Views/Player/NowPlayingControlsViews.swift"; sourceTree = "<group>"; };
+		CC330001DD440001EE550106 /* NowPlayingAuxiliaryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Views/Player/NowPlayingAuxiliaryViews.swift"; sourceTree = "<group>"; };
+		CC330001DD440001EE550107 /* LibraryPlatformHubViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Views/Library/LibraryPlatformHubViews.swift"; sourceTree = "<group>"; };
+		CC330001DD440001EE550108 /* LibraryTrackListViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Views/Library/LibraryTrackListViews.swift"; sourceTree = "<group>"; };
+		DD440001EE550001FF660101 /* DownloadActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Models/DownloadActivityAttributes.swift"; sourceTree = "<group>"; };
+		DD440001EE550001FF660102 /* DownloadLiveActivityCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Services/DownloadLiveActivityCoordinator.swift"; sourceTree = "<group>"; };
+		DD440001EE550001FF660103 /* WiFiTransferServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Services/WiFiTransferServer.swift"; sourceTree = "<group>"; };
+		DD440001EE550001FF660104 /* WiFiTransferSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Views/Library/WiFiTransferSheetView.swift"; sourceTree = "<group>"; };
+		DD440001EE550001FF660105 /* GlowMusicWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusicWidgets/GlowMusicWidgetsBundle.swift"; sourceTree = "<group>"; };
+		DD440001EE550001FF660106 /* DownloadLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusicWidgets/DownloadLiveActivityWidget.swift"; sourceTree = "<group>"; };
+		DD440001EE550001FF660107 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GlowMusicWidgets/Info.plist"; sourceTree = "<group>"; };
+		DD440001EE550001FF660108 /* GlowMusicWidgetsExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = GlowMusicWidgetsExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
+
+/* Begin PBXContainerItemProxy section */
+		DD440001EE550001FF660201 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4907EFA227030F13220C7AA7 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DD440001EE550001FF660300;
+			remoteInfo = GlowMusicWidgetsExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		DD440001EE550001FF660202 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				DD440001EE550001FF660010 /* GlowMusicWidgetsExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		DFA0ACACB013068B06C33F96 /* Frameworks */ = {
@@ -216,6 +278,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DD440001EE550001FF660302 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -225,6 +294,7 @@
 				505EDCE16D8AD1E9A5DF2309 /* GlowMusic */,
 				176717DA66F541B9402B6366 /* Resources */,
 				29B03DD38162BB63987C14E8 /* GlowMusicTests */,
+				DD440001EE550001FF660210 /* GlowMusicWidgets */,
 				C769FEA752C22F7B25D62158 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -234,6 +304,7 @@
 			children = (
 				398A910E2060FA0708907504 /* GlowMusic.app */,
 				1BD62434FA399B379C20E06A /* GlowMusicTests.xctest */,
+				DD440001EE550001FF660108 /* GlowMusicWidgetsExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -279,6 +350,7 @@
 				BB220001CC330001DD440103 /* PlaylistModels.swift */,
 				BB220001CC330001DD440108 /* PodcastModels.swift */,
 				BB220001CC330001DD440111 /* DownloadModels.swift */,
+				DD440001EE550001FF660101 /* DownloadActivityAttributes.swift */,
 				136ECDEDC929907DF482F30C /* TrackModels.swift */,
 			);
 			name = "Models";
@@ -297,8 +369,14 @@
 				56B2D8F865D063D3621DDA18 /* LibraryStore.swift */,
 				BB220001CC330001DD440104 /* PlaylistStore.swift */,
 				BB220001CC330001DD440112 /* DownloadManager.swift */,
+				DD440001EE550001FF660102 /* DownloadLiveActivityCoordinator.swift */,
+				DD440001EE550001FF660103 /* WiFiTransferServer.swift */,
 				BB220001CC330001DD440115 /* LocalAudioImporter.swift */,
 				30431F8EB3DB0059AFB7AE1B /* PlayerStore.swift */,
+				CC330001DD440001EE550101 /* PlayerCatalogCoordinator.swift */,
+				CC330001DD440001EE550102 /* PlayerPlaylistCoordinator.swift */,
+				CC330001DD440001EE550103 /* PlayerPlaybackCoordinator.swift */,
+				CC330001DD440001EE550104 /* PlayerLyricCoordinator.swift */,
 			);
 			name = "Services";
 			sourceTree = "<group>";
@@ -396,7 +474,10 @@
 			isa = PBXGroup;
 			children = (
 				213E61DCB5D044654E0185D0 /* LibraryView.swift */,
+				CC330001DD440001EE550107 /* LibraryPlatformHubViews.swift */,
+				CC330001DD440001EE550108 /* LibraryTrackListViews.swift */,
 				BB220001CC330001DD440116 /* LocalLibraryView.swift */,
+				DD440001EE550001FF660104 /* WiFiTransferSheetView.swift */,
 				BB220001CC330001DD440113 /* DownloadsManagerView.swift */,
 			);
 			name = "Views/Library";
@@ -408,6 +489,8 @@
 				C083BA2925FFA546720E643D /* ManualGlowEditorSheet.swift */,
 				D0CB91C3C96CB9449C11111E /* MiniPlayerBarView.swift */,
 				231E0F77C98A4F49E45A668B /* NowPlayingSheetView.swift */,
+				CC330001DD440001EE550105 /* NowPlayingControlsViews.swift */,
+				CC330001DD440001EE550106 /* NowPlayingAuxiliaryViews.swift */,
 				A6C4D670AE4D5C1D3168040B /* QueueSheetView.swift */,
 			);
 			name = "Views/Player";
@@ -445,6 +528,16 @@
 			path = GlowMusicTests;
 			sourceTree = "<group>";
 		};
+		DD440001EE550001FF660210 /* GlowMusicWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				DD440001EE550001FF660105 /* GlowMusicWidgetsBundle.swift */,
+				DD440001EE550001FF660106 /* DownloadLiveActivityWidget.swift */,
+				DD440001EE550001FF660107 /* Info.plist */,
+			);
+			name = GlowMusicWidgets;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -455,10 +548,12 @@
 				A0C8AC3BB31C2095048B84B1 /* Sources */,
 				DFA0ACACB013068B06C33F96 /* Frameworks */,
 				7EDFEA8F93482F045AEE22C6 /* Resources */,
+				DD440001EE550001FF660202 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				DD440001EE550001FF660203 /* PBXTargetDependency */,
 			);
 			name = GlowMusic;
 			productName = GlowMusic;
@@ -479,6 +574,23 @@
 			productName = GlowMusicTests;
 			productReference = 1BD62434FA399B379C20E06A /* GlowMusicTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		DD440001EE550001FF660300 /* GlowMusicWidgetsExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DD440001EE550001FF660310 /* Build configuration list for PBXNativeTarget "GlowMusicWidgetsExtension" */;
+			buildPhases = (
+				DD440001EE550001FF660301 /* Sources */,
+				DD440001EE550001FF660302 /* Frameworks */,
+				DD440001EE550001FF660303 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = GlowMusicWidgetsExtension;
+			productName = GlowMusicWidgetsExtension;
+			productReference = DD440001EE550001FF660108 /* GlowMusicWidgetsExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -511,6 +623,7 @@
 			targets = (
 				911C5582B75B82805B2E6B6E /* GlowMusic */,
 				6DE12E9612B370E02DC86A3C /* GlowMusicTests */,
+				DD440001EE550001FF660300 /* GlowMusicWidgetsExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -530,6 +643,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				07B02BC42D5AFAF002813F22 /* fixtures in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DD440001EE550001FF660303 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -558,8 +678,20 @@
 				DC42605A6BE84EE9E676596E /* LibraryStore.swift in Sources */,
 				BB220001CC330001DD440006 /* PlaylistStore.swift in Sources */,
 				BB220001CC330001DD440018 /* DownloadManager.swift in Sources */,
+				DD440001EE550001FF660001 /* DownloadActivityAttributes.swift in Sources */,
+				DD440001EE550001FF660004 /* DownloadLiveActivityCoordinator.swift in Sources */,
+				DD440001EE550001FF660006 /* WiFiTransferServer.swift in Sources */,
+				DD440001EE550001FF660007 /* WiFiTransferSheetView.swift in Sources */,
 				BB220001CC330001DD440022 /* LocalAudioImporter.swift in Sources */,
 				382E829D18CC7EBBF8552F30 /* PlayerStore.swift in Sources */,
+				CC330001DD440001EE550001 /* PlayerCatalogCoordinator.swift in Sources */,
+				CC330001DD440001EE550002 /* PlayerPlaylistCoordinator.swift in Sources */,
+				CC330001DD440001EE550003 /* PlayerPlaybackCoordinator.swift in Sources */,
+				CC330001DD440001EE550004 /* PlayerLyricCoordinator.swift in Sources */,
+				CC330001DD440001EE550005 /* NowPlayingControlsViews.swift in Sources */,
+				CC330001DD440001EE550006 /* NowPlayingAuxiliaryViews.swift in Sources */,
+				CC330001DD440001EE550007 /* LibraryPlatformHubViews.swift in Sources */,
+				CC330001DD440001EE550008 /* LibraryTrackListViews.swift in Sources */,
 				907236226F79A7E3D5121C39 /* NativeLyricsCrypto.swift in Sources */,
 				4E12F8454C9F85B178DCA525 /* NativeLyricsMatcher.swift in Sources */,
 				7B5EBEF179DF020A321DE97C /* NativeLyricsService.swift in Sources */,
@@ -627,8 +759,14 @@
 				0D6F1B8F6A6E59021D3B6490 /* LibraryStore.swift in Sources */,
 				BB220001CC330001DD440007 /* PlaylistStore.swift in Sources */,
 				BB220001CC330001DD440019 /* DownloadManager.swift in Sources */,
+				DD440001EE550001FF660002 /* DownloadActivityAttributes.swift in Sources */,
+				DD440001EE550001FF660005 /* DownloadLiveActivityCoordinator.swift in Sources */,
 				BB220001CC330001DD440023 /* LocalAudioImporter.swift in Sources */,
 				FABDF3BF8EE3BB49D504E473 /* PlayerStore.swift in Sources */,
+				CC330001DD440001EE550201 /* PlayerCatalogCoordinator.swift in Sources */,
+				CC330001DD440001EE550202 /* PlayerPlaylistCoordinator.swift in Sources */,
+				CC330001DD440001EE550203 /* PlayerPlaybackCoordinator.swift in Sources */,
+				CC330001DD440001EE550204 /* PlayerLyricCoordinator.swift in Sources */,
 				31795674BBEE218B2D653863 /* NativeLyricsCrypto.swift in Sources */,
 				A231A3C1EC7CA50FB36D4B8B /* NativeLyricsMatcher.swift in Sources */,
 				DBDF0D1297EFA28B0505CD3B /* NativeLyricsService.swift in Sources */,
@@ -660,7 +798,25 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DD440001EE550001FF660301 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DD440001EE550001FF660003 /* DownloadActivityAttributes.swift in Sources */,
+				DD440001EE550001FF660008 /* GlowMusicWidgetsBundle.swift in Sources */,
+				DD440001EE550001FF660009 /* DownloadLiveActivityWidget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		DD440001EE550001FF660203 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DD440001EE550001FF660300 /* GlowMusicWidgetsExtension */;
+			targetProxy = DD440001EE550001FF660201 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		393195A78D1A00C4A1A3A581 /* Debug */ = {
@@ -672,6 +828,7 @@
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_TESTABILITY = YES;
+				GLOW_APP_BUNDLE_ID = com.glowmusic.app;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				ONLY_ACTIVE_ARCH = YES;
@@ -691,6 +848,7 @@
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
+				GLOW_APP_BUNDLE_ID = com.glowmusic.app;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -704,7 +862,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 42;
+				CURRENT_PROJECT_VERSION = 43;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GlowMusic/Info.plist;
@@ -713,8 +871,8 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 4.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.glowmusic.app;
+				MARKETING_VERSION = 4.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GLOW_APP_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -728,7 +886,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 42;
+				CURRENT_PROJECT_VERSION = 43;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GlowMusic/Info.plist;
@@ -737,8 +895,8 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 4.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.glowmusic.app;
+				MARKETING_VERSION = 4.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GLOW_APP_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -770,6 +928,54 @@
 			};
 			name = Release;
 		};
+		DD440001EE550001FF660311 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 43;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = GlowMusicWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 4.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GLOW_APP_BUNDLE_ID).widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		DD440001EE550001FF660312 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 43;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = GlowMusicWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 4.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GLOW_APP_BUNDLE_ID).widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -796,6 +1002,15 @@
 			buildConfigurations = (
 				63A6E23E9B13A40099DDB211 /* Debug */,
 				49801014200860DCFBAF8FA7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		DD440001EE550001FF660310 /* Build configuration list for PBXNativeTarget "GlowMusicWidgetsExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DD440001EE550001FF660311 /* Debug */,
+				DD440001EE550001FF660312 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

@@ -47,7 +47,7 @@ struct CatalogDetailView: View {
                 } else if let tracks = activeDetail?.tracks, !tracks.isEmpty {
                     if isBatchSelecting {
                         HStack(spacing: 10) {
-                            Button(selectedTrackKeys.count == tracks.count ? "取消全选" : "全选 (\(tracks.count))") {
+                            Button(selectedTrackKeys.count == tracks.count ? "全不选" : "全选") {
                                 if selectedTrackKeys.count == tracks.count {
                                     selectedTrackKeys.removeAll()
                                 } else {
@@ -55,16 +55,18 @@ struct CatalogDetailView: View {
                                 }
                             }
                             .font(.caption.weight(.semibold))
+                            .fixedSize()
 
-                            Button("选未下载") {
+                            Button("未下载") {
                                 selectedTrackKeys = Set(tracks.filter { !downloads.isDownloaded($0) }.map(\.canonicalKey))
                             }
                             .font(.caption.weight(.semibold))
+                            .fixedSize()
 
-                            Spacer()
+                            Spacer(minLength: 4)
 
                             GlassCapsuleActionButton(
-                                title: "下载所选 (\(selectedTrackKeys.count))",
+                                title: "下载 (\(selectedTrackKeys.count))",
                                 systemImage: "arrow.down.circle.fill",
                                 tint: .accentColor,
                                 prominent: true

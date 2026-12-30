@@ -14,7 +14,6 @@ struct PlaylistsView: View {
     @State private var navPath = NavigationPath()
     @State private var showCreateSheet = false
     @State private var editingPlaylist: UserPlaylist? = nil
-    @State private var showSaveQueueSheet = false
     @State private var showSettingsSheet = false
     @State private var editMode: EditMode = .inactive
 
@@ -89,9 +88,6 @@ struct PlaylistsView: View {
             .sheet(item: $editingPlaylist) { pl in
                 PlaylistEditorSheet(existing: pl)
             }
-            .sheet(isPresented: $showSaveQueueSheet) {
-                PlaylistEditorSheet(initialTracks: player.queue)
-            }
             .sheet(isPresented: $showSettingsSheet) {
                 SettingsSheetView()
             }
@@ -106,13 +102,8 @@ struct PlaylistsView: View {
 
     private var emptyPlaylistsState: some View {
         ScrollView {
-            VStack(spacing: 18) {
-                if !player.queue.isEmpty && player.activePlaylistId == nil {
-                    saveCurrentQueueBanner
-                }
-
-                VStack(spacing: 14) {
-                    ZStack {
+            VStack(spacing: 14) {
+                ZStack {
                         RoundedRectangle(cornerRadius: 22, style: .continuous)
                             .fill(Color(.secondarySystemGroupedBackground))
                             .frame(width: 88, height: 88)
@@ -139,9 +130,8 @@ struct PlaylistsView: View {
                         showCreateSheet = true
                     }
                     .padding(.top, 4)
-                }
-                .padding(.top, 40)
             }
+            .padding(.top, 40)
             .padding(.horizontal, isRegularWidth ? 28 : 16)
             .padding(.bottom, 120)
         }
@@ -149,13 +139,6 @@ struct PlaylistsView: View {
 
     private var playlistsListContent: some View {
         List {
-            if !player.queue.isEmpty && player.activePlaylistId == nil {
-                Section {
-                    saveCurrentQueueBanner
-                        .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
-                }
-            }
-
             Section {
                 ForEach(playlists.playlists) { playlist in
                     NavigationLink(value: playlist.id) {
@@ -187,45 +170,6 @@ struct PlaylistsView: View {
         .listStyle(.insetGrouped)
         .environment(\.editMode, $editMode)
         .safeAreaPadding(.bottom, 110)
-    }
-
-    private var saveCurrentQueueBanner: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "text.badge.plus")
-                .font(.title3)
-                .foregroundStyle(Color.accentColor)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("当前待播队列未归档（\(player.queue.count) 首）")
-                    .font(.subheadline.weight(.medium))
-                Text("存为独立列表并保留当前进度")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer()
-            GlassCapsuleActionButton(title: "存为列表", tint: .accentColor, prominent: true) {
-                let snapshot = PlaylistPlaybackSnapshot(
-                    currentTrackKey: player.currentTrack?.canonicalKey,
-                    currentTrackIndex: player.queueIndex,
-                    positionSec: player.currentTimeSec,
-                    wasPlaying: player.isPlaying,
-                    isShuffled: player.isShuffled,
-                    repeatMode: player.repeatMode,
-                    playbackRate: player.playbackRate,
-                    updatedAt: Date().timeIntervalSince1970
-                )
-                let suggested = player.currentTrack.map { "\($0.title) 等 \(player.queue.count) 首" } ?? "当前播放队列"
-                let created = playlists.createPlaylist(
-                    name: suggested,
-                    kind: .mixed,
-                    initialTracks: player.queue,
-                    initialSnapshot: snapshot
-                )
-                playlists.setActivePlaylistId(created.id)
-                player.showTransientBanner("已保存为播放列表「\(created.name)」")
-            }
-        }
-        .padding(.vertical, 4)
     }
 
     private func playlistRow(_ playlist: UserPlaylist) -> some View {

@@ -1,7 +1,24 @@
 import SwiftUI
+import UIKit
+
+/// 承接系统后台 URLSession 唤醒事件，确保锁屏或退后台后完成的批量离线下载能正常落盘并通知系统结束后台任务
+final class GlowMusicAppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        handleEventsForBackgroundURLSession identifier: String,
+        completionHandler: @escaping () -> Void
+    ) {
+        DownloadBackgroundSessionCoordinator.shared.registerCompletionHandler(
+            completionHandler,
+            for: identifier
+        )
+    }
+}
 
 @main
 struct GlowMusicApp: App {
+    @UIApplicationDelegateAdaptor(GlowMusicAppDelegate.self) private var appDelegate
+
     @State private var libraryStore: LibraryStore
     @State private var playlistStore: PlaylistStore
     @State private var downloadManager: DownloadManager

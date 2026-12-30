@@ -76,7 +76,7 @@ struct PodcastDetailView: View {
                                 if isLoadingMore {
                                     ProgressView("正在加载更多期...")
                                 } else {
-                                    GlassCapsuleActionButton(title: "加载更多期（已载 \(episodes.count)/\(max(totalCount, episodes.count))）", systemImage: "chevron.down") {
+                                    GlassCapsuleActionButton(title: "加载更多（\(episodes.count)/\(max(totalCount, episodes.count))）", systemImage: "chevron.down") {
                                         Task { await loadMore() }
                                     }
                                 }
@@ -281,7 +281,7 @@ struct PodcastDetailView: View {
 
             if isBatchSelecting {
                 HStack(spacing: 10) {
-                    Button(selectedEpisodeKeys.count == episodes.count ? "取消全选" : "全选 (\(episodes.count))") {
+                    Button(selectedEpisodeKeys.count == episodes.count ? "全不选" : "全选") {
                         if selectedEpisodeKeys.count == episodes.count {
                             selectedEpisodeKeys.removeAll()
                         } else {
@@ -289,16 +289,18 @@ struct PodcastDetailView: View {
                         }
                     }
                     .font(.caption.weight(.semibold))
+                    .fixedSize()
 
-                    Button("选未下载") {
+                    Button("未下载") {
                         selectedEpisodeKeys = Set(episodes.filter { !downloads.isDownloaded($0) }.map(\.canonicalKey))
                     }
                     .font(.caption.weight(.semibold))
+                    .fixedSize()
 
-                    Spacer()
+                    Spacer(minLength: 4)
 
                     GlassCapsuleActionButton(
-                        title: "下载所选 (\(selectedEpisodeKeys.count))",
+                        title: "下载 (\(selectedEpisodeKeys.count))",
                         systemImage: "arrow.down.circle.fill",
                         tint: .accentColor,
                         prominent: true

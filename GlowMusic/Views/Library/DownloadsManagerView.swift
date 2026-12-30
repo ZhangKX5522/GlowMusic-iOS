@@ -328,15 +328,17 @@ struct DownloadsManagerView: View {
                             }
                         }
                     } label: {
-                        Label("排序：\(sortOrder.label)", systemImage: "arrow.up.arrow.down")
+                        Label(sortOrder.label, systemImage: "arrow.up.arrow.down")
                             .font(.subheadline)
+                            .lineLimit(1)
                     }
                     Spacer()
                     if !tracks.isEmpty {
-                        Button("全部离线播") {
+                        Button("离线播放") {
                             player.playTrack(tracks[0], inQueue: tracks, at: 0, openFullPlayer: true)
                         }
                         .font(.subheadline.weight(.semibold))
+                        .fixedSize()
                     }
                 }
             }

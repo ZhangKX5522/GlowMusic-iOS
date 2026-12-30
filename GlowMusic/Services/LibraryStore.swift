@@ -214,6 +214,26 @@ final class LibraryStore {
         saveToDisk()
     }
 
+    func removeRecent(atOffsets offsets: IndexSet) {
+        guard !offsets.isEmpty else { return }
+        recent.remove(atOffsets: offsets)
+        saveToDisk()
+    }
+
+    func removeRecent(_ track: TrackItem) {
+        let before = recent.count
+        recent.removeAll { matches($0, track) }
+        if recent.count != before {
+            saveToDisk()
+        }
+    }
+
+    func clearRecent() {
+        guard !recent.isEmpty else { return }
+        recent = []
+        saveToDisk()
+    }
+
     func updateArtwork(for track: TrackItem, artworkUrl: String) {
         updateArtworksBatch([(track: track, artworkUrl: artworkUrl)])
     }

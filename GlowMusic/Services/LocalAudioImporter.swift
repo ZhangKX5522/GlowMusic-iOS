@@ -32,6 +32,7 @@ enum LocalTrackSortOrder: String, Codable, CaseIterable, Identifiable, Sendable 
 
 struct LocalImportReport: Sendable {
     var importedTracks: [TrackItem]
+    var resolvedTracks: [TrackItem] = []
     var skippedDuplicates: Int
     var failedCount: Int
 
@@ -158,10 +159,15 @@ final class LocalAudioStore {
                     includingPropertiesForKeys: [.isRegularFileKey],
                     options: [.skipsHiddenFiles]
                 ) {
+                    var folderItems: [URL] = []
                     while let item = enumerator.nextObject() as? URL {
                         if Self.supportedExtensions.contains(item.pathExtension.lowercased()) {
-                            expandedFiles.append((item, root))
+                            folderItems.append(item)
                         }
+                    }
+                    folderItems.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+                    for item in folderItems {
+                        expandedFiles.append((item, root))
                     }
                 }
             } else if Self.supportedExtensions.contains(root.pathExtension.lowercased()) {
@@ -174,8 +180,15 @@ final class LocalAudioStore {
             }
         }
 
+        var existingByHash: [String: TrackItem] = [:]
+        for track in tracks {
+            if let h = hashesByKey[track.canonicalKey] {
+                existingByHash[h] = track
+            }
+        }
         var existingHashes = Set(hashesByKey.values)
         var imported: [TrackItem] = []
+        var resolved: [TrackItem] = []
         var skipped = 0
         var failed = 0
         let total = expandedFiles.count
@@ -190,6 +203,9 @@ final class LocalAudioStore {
 
                 if existingHashes.contains(hash) {
                     skipped += 1
+                    if let existingTrack = existingByHash[hash] {
+                        resolved.append(existingTrack)
+                    }
                     continue
                 }
 
@@ -245,9 +261,11 @@ final class LocalAudioStore {
                 )
 
                 existingHashes.insert(hash)
+                existingByHash[hash] = track
                 hashesByKey[track.canonicalKey] = hash
                 tracks.insert(track, at: 0)
                 imported.append(track)
+                resolved.append(track)
             } catch {
                 failed += 1
             }
@@ -256,7 +274,12 @@ final class LocalAudioStore {
         if !imported.isEmpty {
             saveNow()
         }
-        return LocalImportReport(importedTracks: imported, skippedDuplicates: skipped, failedCount: failed)
+        return LocalImportReport(
+            importedTracks: imported,
+            resolvedTracks: resolved,
+            skippedDuplicates: skipped,
+            failedCount: failed
+        )
     }
 
     // MARK: - Manage, Edit, Sort & Delete

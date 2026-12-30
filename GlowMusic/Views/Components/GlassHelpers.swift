@@ -120,9 +120,11 @@ struct GlassCapsuleActionButton: View {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                    .allowsTightening(true)
             }
             .foregroundStyle(prominent ? .white : foreground)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .frame(maxWidth: fullWidth ? .infinity : nil)
             .contentShape(Capsule())
@@ -176,6 +178,9 @@ struct GlassFilterChip: View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .allowsTightening(true)
                 .foregroundStyle(isSelected ? .white : .primary)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)

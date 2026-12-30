@@ -107,12 +107,6 @@ struct PlaylistDetailView: View {
                             Label(playlist.kind.label, systemImage: playlist.kind.systemImage)
                             Text("·")
                             Text("\(ordered.count) 项")
-                            let offlineCount = downloads.downloadedCount(in: ordered)
-                            if offlineCount > 0 {
-                                Text("·")
-                                Label("离线 \(offlineCount)/\(ordered.count)", systemImage: "arrow.down.circle.fill")
-                                    .foregroundStyle(.green)
-                            }
                             if playlist.totalDurationSec > 0 {
                                 Text("·")
                                 Text(formatPlaylistDuration(playlist.totalDurationSec))
@@ -120,6 +114,7 @@ struct PlaylistDetailView: View {
                         }
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                     }
 
                     // 独立保存的播放进度状态栏
@@ -182,12 +177,13 @@ struct PlaylistDetailView: View {
                                 }
                             }
                         } label: {
-                            Label("排序：\(playlist.sortOrder.label)", systemImage: "arrow.up.arrow.down")
+                            Label(playlist.sortOrder.label, systemImage: "arrow.up.arrow.down")
                                 .font(.subheadline)
+                                .lineLimit(1)
                         }
-                        Spacer()
+                        Spacer(minLength: 8)
                         HStack(spacing: 12) {
-                            Button(isBatchSelecting ? "完成多选" : "批量下载") {
+                            Button(isBatchSelecting ? "完成" : "批量下载") {
                                 withAnimation {
                                     isBatchSelecting.toggle()
                                     if isBatchSelecting {
@@ -198,11 +194,12 @@ struct PlaylistDetailView: View {
                                 }
                             }
                             .font(.subheadline.weight(.medium))
+                            .fixedSize()
 
                             Divider()
                                 .frame(height: 14)
 
-                            Button(editMode == .active ? "完成排序" : "编辑顺序") {
+                            Button(editMode == .active ? "完成" : "编辑顺序") {
                                 withAnimation {
                                     editMode = (editMode == .active) ? .inactive : .active
                                     if editMode == .active {
@@ -212,12 +209,13 @@ struct PlaylistDetailView: View {
                                 }
                             }
                             .font(.subheadline.weight(.medium))
+                            .fixedSize()
                         }
                     }
 
                     if isBatchSelecting {
                         HStack(spacing: 10) {
-                            Button(selectedTrackKeys.count == ordered.count ? "取消全选" : "全选 (\(ordered.count))") {
+                            Button(selectedTrackKeys.count == ordered.count ? "全不选" : "全选") {
                                 if selectedTrackKeys.count == ordered.count {
                                     selectedTrackKeys.removeAll()
                                 } else {
@@ -225,16 +223,18 @@ struct PlaylistDetailView: View {
                                 }
                             }
                             .font(.caption.weight(.semibold))
+                            .fixedSize()
 
-                            Button("选未下载") {
+                            Button("未下载") {
                                 selectedTrackKeys = Set(ordered.filter { !downloads.isDownloaded($0) }.map(\.canonicalKey))
                             }
                             .font(.caption.weight(.semibold))
+                            .fixedSize()
 
-                            Spacer()
+                            Spacer(minLength: 4)
 
                             GlassCapsuleActionButton(
-                                title: "下载所选 (\(selectedTrackKeys.count))",
+                                title: "下载 (\(selectedTrackKeys.count))",
                                 systemImage: "arrow.down.circle.fill",
                                 tint: .accentColor,
                                 prominent: true
@@ -412,7 +412,7 @@ struct PlaylistDetailView: View {
                 } else if hasSaved {
                     // 严格恢复本列表上次保存的曲目、时间点与播放/暂停态（例如列表 B 停在 15:40 暂停态，载入后仍位于 15:40 暂停态）
                     GlassCapsuleActionButton(
-                        title: savedState.wasPlaying ? "恢复播放 \(savedTimeLabel)" : "恢复至 \(savedTimeLabel)",
+                        title: savedState.wasPlaying ? "恢复 \(savedTimeLabel)" : "恢复 \(savedTimeLabel)",
                         systemImage: savedState.wasPlaying ? "play.fill" : "arrow.uturn.backward.circle.fill",
                         tint: .accentColor,
                         prominent: true,
@@ -422,7 +422,7 @@ struct PlaylistDetailView: View {
                     }
 
                     GlassCapsuleActionButton(
-                        title: savedState.wasPlaying ? "从头播放" : "从 \(savedTimeLabel) 播",
+                        title: savedState.wasPlaying ? "从头播放" : "继续播放",
                         systemImage: "play.fill",
                         foreground: .accentColor,
                         fullWidth: true
@@ -506,21 +506,10 @@ struct PlaylistDetailView: View {
                             .font(.body.weight(isSavedHere ? .semibold : .regular))
                             .foregroundStyle(isSavedHere ? Color.accentColor : .primary)
                             .lineLimit(1)
-                        HStack(spacing: 6) {
-                            Text(track.artist)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                            if isSavedHere {
-                                let pos = isPlayingHere ? player.currentTimeSec : savedState.positionSec
-                                Text(isPlayingHere && player.isPlaying ? "播放中 \(formatTimeCode(pos))" : "停在 \(formatTimeCode(pos))")
-                                    .font(.caption2.monospacedDigit().weight(.semibold))
-                                    .foregroundStyle(Color.accentColor)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 1.5)
-                                    .background(Capsule().fill(Color.accentColor.opacity(0.14)))
-                            }
-                        }
+                        Text(track.artist)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                     Spacer()
                 }

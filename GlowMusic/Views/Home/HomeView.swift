@@ -167,6 +167,17 @@ struct HomeView: View {
                         }
                         .buttonStyle(.plain)
                         .hoverEffect(.lift)
+                        .contextMenu {
+                            Button("立即播放", systemImage: "play.fill") {
+                                player.playTrack(track, inQueue: library.recent, openFullPlayer: true)
+                            }
+                            Button("添加到播放列表", systemImage: "text.badge.plus") {
+                                addToPlaylistTracks = [track]
+                            }
+                            Button("从最近播放移除", systemImage: "trash", role: .destructive) {
+                                library.removeRecent(track)
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, horizontalPad)
