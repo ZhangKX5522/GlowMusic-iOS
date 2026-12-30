@@ -41,6 +41,7 @@ struct PlaybackProgressAnchor: Equatable, Sendable {
     var hostTimeSec: Double
     var durationSec: Double
     var isAdvancing: Bool
+    var playbackRate: Double
     var generation: UInt64
 
     static let zero = PlaybackProgressAnchor(
@@ -48,15 +49,32 @@ struct PlaybackProgressAnchor: Equatable, Sendable {
         hostTimeSec: 0,
         durationSec: 1,
         isAdvancing: false,
+        playbackRate: 1.0,
         generation: 0
     )
+
+    init(
+        positionSec: Double,
+        hostTimeSec: Double,
+        durationSec: Double,
+        isAdvancing: Bool,
+        playbackRate: Double = 1.0,
+        generation: UInt64
+    ) {
+        self.positionSec = positionSec
+        self.hostTimeSec = hostTimeSec
+        self.durationSec = durationSec
+        self.isAdvancing = isAdvancing
+        self.playbackRate = max(0.5, min(2.5, playbackRate.isFinite ? playbackRate : 1.0))
+        self.generation = generation
+    }
 
     /// 按单调时钟推算当前平滑播放秒数
     func interpolatedTime(at hostNow: Double) -> Double {
         let dur = max(1.0, durationSec.isFinite ? durationSec : 1.0)
         let base = max(0.0, min(dur, positionSec.isFinite ? positionSec : 0.0))
         guard isAdvancing else { return base }
-        let elapsed = max(0.0, hostNow - hostTimeSec)
+        let elapsed = max(0.0, hostNow - hostTimeSec) * playbackRate
         return max(0.0, min(dur, base + elapsed))
     }
 
@@ -75,18 +93,21 @@ struct PlaybackProgressAnchor: Equatable, Sendable {
         reportedPos: Double,
         durationSec newDuration: Double,
         isAdvancing newAdvancing: Bool,
+        playbackRate newRate: Double = 1.0,
         hostNow: Double,
         discontinuity: Bool
     ) -> PlaybackProgressAnchor {
         let safeDur = max(1.0, (newDuration.isFinite && newDuration > 0) ? newDuration : self.durationSec)
         let clampedPos = max(0.0, min(safeDur, reportedPos.isFinite ? reportedPos : 0.0))
+        let safeRate = max(0.5, min(2.5, newRate.isFinite ? newRate : 1.0))
 
-        if discontinuity || generation == 0 || newAdvancing != isAdvancing {
+        if discontinuity || generation == 0 || newAdvancing != isAdvancing || abs(safeRate - playbackRate) > 0.01 {
             return PlaybackProgressAnchor(
                 positionSec: clampedPos,
                 hostTimeSec: hostNow,
                 durationSec: safeDur,
                 isAdvancing: newAdvancing,
+                playbackRate: safeRate,
                 generation: generation &+ 1
             )
         }
@@ -98,6 +119,7 @@ struct PlaybackProgressAnchor: Equatable, Sendable {
                     hostTimeSec: hostNow,
                     durationSec: safeDur,
                     isAdvancing: false,
+                    playbackRate: safeRate,
                     generation: generation
                 )
             }
@@ -107,7 +129,7 @@ struct PlaybackProgressAnchor: Equatable, Sendable {
         let predicted = interpolatedTime(at: hostNow)
         let drift = clampedPos - predicted
 
-        // 140ms 以内属于周期观察器/XPC 常规调度抖动：保持原单调锚点纹丝不动，保证严格 1.000s/秒
+        // 140ms 以内属于周期观察器/XPC 常规调度抖动：保持原单调锚点纹丝不动，保证严格按当前倍速推进
         if abs(drift) <= 0.14 {
             if abs(safeDur - durationSec) > 0.25 {
                 var updated = self
@@ -124,6 +146,7 @@ struct PlaybackProgressAnchor: Equatable, Sendable {
                 hostTimeSec: hostNow,
                 durationSec: safeDur,
                 isAdvancing: true,
+                playbackRate: safeRate,
                 generation: generation &+ 1
             )
         }
@@ -140,6 +163,7 @@ struct PlaybackProgressAnchor: Equatable, Sendable {
             hostTimeSec: hostNow,
             durationSec: safeDur,
             isAdvancing: true,
+            playbackRate: safeRate,
             generation: generation
         )
     }
@@ -172,9 +196,11 @@ final class AudioEngine {
     private(set) var currentTimeSec: Double = 0
     private(set) var durationSec: Double = 0
     private(set) var volume: Float = 1.0
+    private(set) var playbackRate: Float = 1.0
 
     private var player: AVPlayer?
     private var currentAVItem: AVPlayerItem?
+    private var pendingInitialSeekSec: Double? = nil
     private var timeObserverToken: Any?
     private var timeControlStatusObserver: NSKeyValueObservation?
     private var itemStatusObserver: NSKeyValueObservation?
@@ -340,7 +366,7 @@ final class AudioEngine {
             MPMediaItemPropertyAlbumTitle: album,
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
-            MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: playing ? Double(playbackRate) : 0.0,
         ]
         if let artwork {
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: artwork.size) { _ in artwork }
@@ -348,18 +374,38 @@ final class AudioEngine {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
+    func setPlaybackRate(_ rate: Float) {
+        let clamped = max(0.5, min(2.5, rate.isFinite ? rate : 1.0))
+        if mode == .demoClock && isPlaying {
+            let live = livePlaybackTimeSec()
+            demoAnchorPos = live
+            demoAnchorTime = CACurrentMediaTime()
+            currentTimeSec = live
+        }
+        playbackRate = clamped
+        if mode == .avPlayer, let avPlayer = player, isPlaying, !isSeekingAVPlayer {
+            avPlayer.rate = clamped
+        }
+        let live = livePlaybackTimeSec()
+        onTimeUpdate?(live, durationSec, isPlaying)
+        onClockStateChanged?(live, durationSec, isClockAdvancing, false)
+    }
+
     /// 实时采样当前真实音频播放时间（AVPlayer.currentTime() 底层已对齐硬件音频输出时间；
     /// 逐字歌词的原版 +0.10s 视觉提前量统一在歌词时钟层叠加，保持进度条、锁屏时间与跳转锚点严格忠于真实音频秒数）
     func livePlaybackTimeSec() -> Double {
         switch mode {
         case .avPlayer:
+            if let pending = pendingInitialSeekSec {
+                return durationSec > 0 ? min(pending, durationSec) : pending
+            }
             guard let p = player else { return currentTimeSec }
             let raw = p.currentTime().seconds
             guard raw.isFinite, raw >= 0 else { return currentTimeSec }
             return durationSec > 0 ? min(raw, durationSec) : raw
         case .demoClock:
             if isPlaying {
-                let elapsed = CACurrentMediaTime() - demoAnchorTime
+                let elapsed = (CACurrentMediaTime() - demoAnchorTime) * Double(playbackRate)
                 return min(durationSec, max(0, demoAnchorPos + elapsed))
             }
             return currentTimeSec
@@ -392,6 +438,7 @@ final class AudioEngine {
         playbackSessionId &+= 1
         seekGeneration &+= 1
         isSeekingAVPlayer = false
+        pendingInitialSeekSec = nil
         AudioBeatAnalyzer.shared.markLiveAudioInactive()
         AudioBeatAnalyzer.shared.setTrackMetadata(bpm: 0)
         stopDemoTimer()
@@ -431,25 +478,33 @@ final class AudioEngine {
 
     // MARK: - Demo Clock Playback (Offline Simulator / TTML Verification)
 
-    func loadDemoTrack(durationSec: Double, autoPlay: Bool = true) {
+    func loadDemoTrack(
+        durationSec: Double,
+        autoPlay: Bool = true,
+        initialSeekSec: Double = 0,
+        playbackRate rate: Float = 1.0
+    ) {
         playbackSessionId &+= 1
         seekGeneration &+= 1
         isSeekingAVPlayer = false
+        pendingInitialSeekSec = nil
         AudioBeatAnalyzer.shared.markLiveAudioInactive()
         AudioBeatAnalyzer.shared.setTrackMetadata(bpm: 0)
         teardownAVPlayer()
         mode = .demoClock
         self.durationSec = max(1.0, durationSec)
-        self.currentTimeSec = 0
-        self.demoAnchorPos = 0
+        self.playbackRate = max(0.5, min(2.5, rate.isFinite ? rate : 1.0))
+        let clampedSeek = max(0, min(self.durationSec, initialSeekSec.isFinite ? initialSeekSec : 0))
+        self.currentTimeSec = clampedSeek
+        self.demoAnchorPos = clampedSeek
         self.demoAnchorTime = CACurrentMediaTime()
         if autoPlay {
             play()
         } else {
             isPlaying = false
             isClockAdvancing = false
-            onTimeUpdate?(0, self.durationSec, false)
-            onClockStateChanged?(0, self.durationSec, false, true)
+            onTimeUpdate?(clampedSeek, self.durationSec, false)
+            onClockStateChanged?(clampedSeek, self.durationSec, false, true)
         }
     }
 
@@ -459,20 +514,26 @@ final class AudioEngine {
         url: URL,
         fallbackDurationSec: Double,
         autoPlay: Bool = true,
+        initialSeekSec: Double = 0,
+        playbackRate rate: Float = 1.0,
         httpHeaders: [String: String] = [:],
         overrideMIMEType: String? = nil
     ) {
         playbackSessionId &+= 1
         seekGeneration &+= 1
-        isSeekingAVPlayer = false
+        let clampedSeek = max(0, initialSeekSec.isFinite ? initialSeekSec : 0)
+        let needsInitialSeek = clampedSeek > 0.15
+        isSeekingAVPlayer = needsInitialSeek
+        pendingInitialSeekSec = needsInitialSeek ? clampedSeek : nil
         stopDemoTimer()
         teardownAVPlayer()
         AudioBeatAnalyzer.shared.markLiveAudioInactive()
         AudioBeatAnalyzer.shared.setTrackMetadata(bpm: 0)
         ensureAudioSessionActive()
         mode = .avPlayer
-        durationSec = max(1.0, fallbackDurationSec)
-        currentTimeSec = 0
+        durationSec = max(1.0, max(fallbackDurationSec, clampedSeek))
+        currentTimeSec = clampedSeek
+        playbackRate = max(0.5, min(2.5, rate.isFinite ? rate : 1.0))
         isPlaying = autoPlay
         // 关键：在 AVPlayer 真正进入 timeControlStatus == .playing 之前绝不让歌词时钟抢跑
         isClockAdvancing = false
@@ -497,17 +558,56 @@ final class AudioEngine {
         self.currentAVItem = item
         let sessionGen = self.playbackSessionId
 
-        // 监听 AVPlayerItem.status 失败分支，确保损坏/403/断网直链明确报错而非静默停成“假暂停” (F21)
+        // 监听 AVPlayerItem.status：
+        // - .failed：明确报错而非静默停成“假暂停” (F21)
+        // - .readyToPlay：若有初始断点 initialSeekSec，先零容差精准 seek 到位后再决定是否出声，杜绝 0:00 漏音
         itemStatusObserver = item.observe(\.status, options: [.new]) { [weak self, weak avPlayer, weak item] observedItem, _ in
             Task { @MainActor in
                 guard let self,
                       self.mode == .avPlayer,
                       self.playbackSessionId == sessionGen,
                       self.player === avPlayer,
-                      self.currentAVItem === item,
-                      observedItem.status == .failed else { return }
-                let msg = observedItem.error?.localizedDescription ?? "音频流加载失败"
-                self.handleAVItemFailure(sessionGen: sessionGen, item: item, message: msg)
+                      self.currentAVItem === item else { return }
+                if observedItem.status == .failed {
+                    self.pendingInitialSeekSec = nil
+                    self.isSeekingAVPlayer = false
+                    let msg = observedItem.error?.localizedDescription ?? "音频流加载失败"
+                    self.handleAVItemFailure(sessionGen: sessionGen, item: item, message: msg)
+                    return
+                }
+                if observedItem.status == .readyToPlay {
+                    if let itemDur = observedItem.duration.seconds as Double?, itemDur.isFinite, itemDur > 1 {
+                        self.durationSec = itemDur
+                    }
+                    if let targetRaw = self.pendingInitialSeekSec, let avPlayer {
+                        self.pendingInitialSeekSec = nil
+                        let target = max(0, min(max(1, self.durationSec - 0.25), targetRaw))
+                        let gen = self.seekGeneration
+                        let cmTarget = CMTime(seconds: target, preferredTimescale: 600)
+                        avPlayer.seek(to: cmTarget, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak avPlayer] finished in
+                            Task { @MainActor in
+                                guard let self,
+                                      self.mode == .avPlayer,
+                                      self.playbackSessionId == sessionGen,
+                                      self.player === avPlayer,
+                                      self.seekGeneration == gen,
+                                      let avPlayer else { return }
+                                self.isSeekingAVPlayer = false
+                                let resolved = finished ? target : self.livePlaybackTimeSec()
+                                self.currentTimeSec = resolved
+                                if self.isPlaying {
+                                    avPlayer.rate = self.playbackRate
+                                } else {
+                                    avPlayer.pause()
+                                }
+                                let advancingNow = (avPlayer.timeControlStatus == .playing)
+                                self.isClockAdvancing = advancingNow
+                                self.onTimeUpdate?(resolved, self.durationSec, self.isPlaying)
+                                self.onClockStateChanged?(resolved, self.durationSec, advancingNow, true)
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -637,12 +737,12 @@ final class AudioEngine {
             }
         }
 
-        // 先把歌词舞台锚定在 0.000s 暂停待命，等 KVO 确认 .playing 再开跑
-        onTimeUpdate?(0, durationSec, isPlaying)
-        onClockStateChanged?(0, durationSec, false, true)
+        // 先把歌词舞台锚定在目标位置暂停待命，等 KVO 确认 .playing（或初始断点 seek 完毕）再开跑
+        onTimeUpdate?(clampedSeek, durationSec, isPlaying)
+        onClockStateChanged?(clampedSeek, durationSec, false, true)
 
-        if autoPlay {
-            avPlayer.play()
+        if autoPlay && !needsInitialSeek {
+            avPlayer.rate = playbackRate
         }
     }
 
@@ -661,7 +761,9 @@ final class AudioEngine {
         case .avPlayer:
             ensureAudioSessionActive()
             isPlaying = true
-            player?.play()
+            if pendingInitialSeekSec == nil {
+                player?.rate = playbackRate
+            }
             let advancing = (player?.timeControlStatus == .playing) && !isSeekingAVPlayer
             isClockAdvancing = advancing
             let live = livePlaybackTimeSec()
@@ -728,6 +830,7 @@ final class AudioEngine {
         case .avPlayer:
             seekGeneration &+= 1
             let gen = seekGeneration
+            pendingInitialSeekSec = nil
             isSeekingAVPlayer = true
             isClockAdvancing = false
             currentTimeSec = clamped
@@ -1240,7 +1343,7 @@ final class AudioEngine {
 
     private func updateDemoClockNow() {
         guard mode == .demoClock, isPlaying else { return }
-        let elapsed = CACurrentMediaTime() - demoAnchorTime
+        let elapsed = (CACurrentMediaTime() - demoAnchorTime) * Double(playbackRate)
         let nextPos = demoAnchorPos + elapsed
         if nextPos >= durationSec {
             currentTimeSec = durationSec

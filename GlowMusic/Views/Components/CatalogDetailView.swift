@@ -5,12 +5,17 @@ struct CatalogDetailView: View {
     let card: CatalogCard
     @Environment(PlayerStore.self) private var player
     @Environment(LibraryStore.self) private var library
+    @Environment(DownloadManager.self) private var downloads
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var detail: CatalogDetail?
     @State private var loadedKey: String = ""
     @State private var isLoading = false
     @State private var errorMessage: String?
+    @State private var playlistSheetTracks: [TrackItem]? = nil
+    @State private var playlistSheetSuggestedName: String = ""
+    @State private var isBatchSelecting: Bool = false
+    @State private var selectedTrackKeys: Set<String> = []
 
     private var isRegularWidth: Bool {
         horizontalSizeClass == .regular
@@ -40,6 +45,41 @@ struct CatalogDetailView: View {
                     }
                     .padding(.top, 28)
                 } else if let tracks = activeDetail?.tracks, !tracks.isEmpty {
+                    if isBatchSelecting {
+                        HStack(spacing: 10) {
+                            Button(selectedTrackKeys.count == tracks.count ? "取消全选" : "全选 (\(tracks.count))") {
+                                if selectedTrackKeys.count == tracks.count {
+                                    selectedTrackKeys.removeAll()
+                                } else {
+                                    selectedTrackKeys = Set(tracks.map(\.canonicalKey))
+                                }
+                            }
+                            .font(.caption.weight(.semibold))
+
+                            Button("选未下载") {
+                                selectedTrackKeys = Set(tracks.filter { !downloads.isDownloaded($0) }.map(\.canonicalKey))
+                            }
+                            .font(.caption.weight(.semibold))
+
+                            Spacer()
+
+                            GlassCapsuleActionButton(
+                                title: "下载所选 (\(selectedTrackKeys.count))",
+                                systemImage: "arrow.down.circle.fill",
+                                tint: .accentColor,
+                                prominent: true
+                            ) {
+                                let chosen = tracks.filter { selectedTrackKeys.contains($0.canonicalKey) }
+                                player.enqueueBatchDownload(chosen, sourceGroupTitle: activeDetail?.title ?? card.title)
+                                withAnimation {
+                                    isBatchSelecting = false
+                                    selectedTrackKeys.removeAll()
+                                }
+                            }
+                            .disabled(selectedTrackKeys.isEmpty)
+                        }
+                        .padding(.horizontal, isRegularWidth ? 28 : 16)
+                    }
                     LazyVStack(spacing: 2) {
                         ForEach(Array(tracks.enumerated()), id: \.offset) { index, track in
                             trackRow(track: track, index: index, allTracks: tracks)
@@ -66,6 +106,45 @@ struct CatalogDetailView: View {
         }
         .task(id: card.compositeKey) {
             await loadDetail(force: false)
+        }
+        .sheet(isPresented: Binding(
+            get: { playlistSheetTracks != nil },
+            set: { if !$0 { playlistSheetTracks = nil } }
+        )) {
+            if let items = playlistSheetTracks {
+                AddToPlaylistSheet(
+                    tracks: items,
+                    suggestedPlaylistName: playlistSheetSuggestedName
+                )
+            }
+        }
+        .toolbar {
+            if let tracks = activeDetail?.tracks, !tracks.isEmpty {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Menu {
+                        Button("批量下载全部 (\(tracks.count) 首)", systemImage: "arrow.down.to.line") {
+                            player.enqueueBatchDownload(tracks, sourceGroupTitle: activeDetail?.title ?? card.title)
+                        }
+                        Button(isBatchSelecting ? "退出勾选模式" : "自由勾选批量下载", systemImage: "checklist") {
+                            withAnimation {
+                                isBatchSelecting.toggle()
+                                if !isBatchSelecting { selectedTrackKeys.removeAll() }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "arrow.down.circle")
+                    }
+                    .accessibilityLabel("批量下载歌单")
+
+                    Button {
+                        playlistSheetSuggestedName = activeDetail?.title ?? card.title
+                        playlistSheetTracks = tracks
+                    } label: {
+                        Image(systemName: "text.badge.plus")
+                    }
+                    .accessibilityLabel("整表添加到播放列表")
+                }
+            }
         }
     }
 
@@ -187,8 +266,29 @@ struct CatalogDetailView: View {
         let fav = player.isTrackFavorite(track)
 
         return HStack(spacing: 12) {
+            if isBatchSelecting {
+                let checked = selectedTrackKeys.contains(track.canonicalKey)
+                Button {
+                    if checked { selectedTrackKeys.remove(track.canonicalKey) }
+                    else { selectedTrackKeys.insert(track.canonicalKey) }
+                } label: {
+                    Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                        .font(.title3)
+                        .foregroundStyle(checked ? Color.accentColor : .secondary)
+                }
+                .buttonStyle(.plain)
+            }
+
             Button {
-                player.playTrack(track, inQueue: allTracks, at: index, openFullPlayer: true)
+                if isBatchSelecting {
+                    if selectedTrackKeys.contains(track.canonicalKey) {
+                        selectedTrackKeys.remove(track.canonicalKey)
+                    } else {
+                        selectedTrackKeys.insert(track.canonicalKey)
+                    }
+                } else {
+                    player.playTrack(track, inQueue: allTracks, at: index, openFullPlayer: true)
+                }
             } label: {
                 HStack(spacing: 12) {
                     Text("\(index + 1)")
@@ -217,6 +317,17 @@ struct CatalogDetailView: View {
             .contextMenu {
                 LocalLibraryAction(track: track)
                 Button {
+                    playlistSheetSuggestedName = ""
+                    playlistSheetTracks = [track]
+                } label: {
+                    Label("添加到播放列表", systemImage: "text.badge.plus")
+                }
+                Button {
+                    player.enqueueBatchDownload([track], sourceGroupTitle: card.title)
+                } label: {
+                    Label(downloads.isDownloaded(track) ? "已下载离线可播" : "下载到本地", systemImage: "arrow.down.circle")
+                }
+                Button {
                     _ = player.toggleTrackFavorite(track)
                 } label: {
                     Label(fav ? "取消喜欢" : "喜欢", systemImage: fav ? "star.slash" : "star.fill")
@@ -233,6 +344,10 @@ struct CatalogDetailView: View {
                         Label("前往专辑", systemImage: "square.stack")
                     }
                 }
+            }
+
+            if !isBatchSelecting {
+                TrackDownloadStatusButton(track: track, sourceGroupTitle: card.title)
             }
 
             ListRowCircleIconButton(
@@ -295,7 +410,9 @@ struct CatalogCardDestinationView: View {
 
     var body: some View {
         let lowerKind = card.kind.lowercased()
-        if lowerKind.contains("artist") {
+        if lowerKind == "ne-podcast" || lowerKind.contains("podcast") {
+            PodcastDetailView(radioId: card.id)
+        } else if lowerKind.contains("artist") {
             ArtistDetailView(
                 backend: card.backend,
                 artistId: card.id,
@@ -343,6 +460,8 @@ struct CatalogRouteDestinationView: View {
                 artistName: artistName,
                 albums: albums
             )
+        case .podcastShow(let show):
+            PodcastDetailView(radioId: show.id, initialShow: show)
         case .catalog(let card):
             CatalogCardDestinationView(card: card)
         }

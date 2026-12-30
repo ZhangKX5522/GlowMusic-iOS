@@ -2,13 +2,15 @@ import SwiftUI
 import UIKit
 
 /// iPad 侧边栏导航项：
-/// - 顶部主入口：搜索 / 主页 / 调参
-/// - 可折叠「资料库」分组：最近添加 / 最近播放 / 喜爱歌曲
-/// - 可折叠「平台歌单」分组：网易云 / QQ 音乐 / 酷狗
+/// - 顶部主入口：搜索 / 主页 / 播放列表
+/// - 可折叠「资料库」分组：本地音乐 / 下载管理 / 最近添加 / 最近播放 / 喜爱歌曲
+/// - 可折叠「平台歌单」分组：默认仅网易云（在设置中开启 QQ / 酷狗后按需显示）
 private enum IPadSidebarItem: Hashable {
     case search
     case home
-    case tuning
+    case playlists
+    case localMusic
+    case downloads
     case recentlyAdded
     case recentlyPlayed
     case favorites
@@ -58,14 +60,17 @@ struct RootTabView: View {
             QueueSheetView()
                 .preferredColorScheme(.dark)
         }
+        .onChange(of: player.sourcePolicy) { _, policy in
+            if case .platform(let p) = selectedSidebarItem, !policy.isPlatformEnabled(p) {
+                selectedSidebarItem = .home
+            }
+        }
         .onChange(of: player.pendingRouteTarget) { _, target in
             guard target != nil else { return }
             if isRegularWidth {
-                if selectedSidebarItem == .tuning {
+                if selectedSidebarItem == .playlists {
                     selectedSidebarItem = .home
                 }
-            } else if selectedTab == .tuning {
-                selectedTab = .home
             }
         }
         .onChange(of: selectedTab) { _, _ in
@@ -118,8 +123,8 @@ struct RootTabView: View {
                 HomeView(isSelectedTab: selectedTab == .home)
             }
 
-            Tab(AppTab.tuning.title, systemImage: AppTab.tuning.systemImage, value: AppTab.tuning) {
-                TuningView()
+            Tab(AppTab.playlists.title, systemImage: AppTab.playlists.systemImage, value: AppTab.playlists) {
+                PlaylistsView(isSelectedTab: selectedTab == .playlists)
             }
 
             Tab(AppTab.library.title, systemImage: AppTab.library.systemImage, value: AppTab.library) {
@@ -163,10 +168,10 @@ struct RootTabView: View {
                     ))
             }
 
-            Tab("调参", systemImage: "slider.horizontal.3", value: IPadSidebarItem.tuning) {
-                TuningView()
+            Tab("播放列表", systemImage: "music.note.list", value: IPadSidebarItem.playlists) {
+                PlaylistsView(isSelectedTab: selectedSidebarItem == .playlists)
                     .modifier(iPadFloatingMiniPlayerModifier(
-                        isEnabled: selectedSidebarItem == .tuning,
+                        isEnabled: selectedSidebarItem == .playlists,
                         isDarkMode: colorScheme == .dark,
                         presenter: zoomPresenter,
                         onOpenQueue: { showMiniQueueSheet = true }
@@ -174,6 +179,30 @@ struct RootTabView: View {
             }
 
             TabSection("资料库") {
+                Tab("本地音乐", systemImage: "internaldrive.fill", value: IPadSidebarItem.localMusic) {
+                    NavigationStack {
+                        LocalLibraryView(showInlineHeader: true)
+                    }
+                    .modifier(iPadFloatingMiniPlayerModifier(
+                        isEnabled: selectedSidebarItem == .localMusic,
+                        isDarkMode: colorScheme == .dark,
+                        presenter: zoomPresenter,
+                        onOpenQueue: { showMiniQueueSheet = true }
+                    ))
+                }
+
+                Tab("下载管理", systemImage: "arrow.down.circle.fill", value: IPadSidebarItem.downloads) {
+                    NavigationStack {
+                        DownloadsManagerView(showInlineHeader: true)
+                    }
+                    .modifier(iPadFloatingMiniPlayerModifier(
+                        isEnabled: selectedSidebarItem == .downloads,
+                        isDarkMode: colorScheme == .dark,
+                        presenter: zoomPresenter,
+                        onOpenQueue: { showMiniQueueSheet = true }
+                    ))
+                }
+
                 Tab("最近添加", systemImage: "clock", value: IPadSidebarItem.recentlyAdded) {
                     IPadRecentlyAddedView(
                         isSelectedTab: selectedSidebarItem == .recentlyAdded,
@@ -219,43 +248,19 @@ struct RootTabView: View {
             }
 
             TabSection("平台歌单") {
-                Tab("网易云", systemImage: SyncPlatform.netease.systemIcon, value: IPadSidebarItem.platform(.netease)) {
-                    IPadPlatformPlaylistHubView(
-                        platform: .netease,
-                        isSelectedTab: selectedSidebarItem == .platform(.netease)
-                    )
-                    .modifier(iPadFloatingMiniPlayerModifier(
-                        isEnabled: selectedSidebarItem == .platform(.netease),
-                        isDarkMode: colorScheme == .dark,
-                        presenter: zoomPresenter,
-                        onOpenQueue: { showMiniQueueSheet = true }
-                    ))
-                }
-
-                Tab("QQ 音乐", systemImage: SyncPlatform.qq.systemIcon, value: IPadSidebarItem.platform(.qq)) {
-                    IPadPlatformPlaylistHubView(
-                        platform: .qq,
-                        isSelectedTab: selectedSidebarItem == .platform(.qq)
-                    )
-                    .modifier(iPadFloatingMiniPlayerModifier(
-                        isEnabled: selectedSidebarItem == .platform(.qq),
-                        isDarkMode: colorScheme == .dark,
-                        presenter: zoomPresenter,
-                        onOpenQueue: { showMiniQueueSheet = true }
-                    ))
-                }
-
-                Tab("酷狗", systemImage: SyncPlatform.kugou.systemIcon, value: IPadSidebarItem.platform(.kugou)) {
-                    IPadPlatformPlaylistHubView(
-                        platform: .kugou,
-                        isSelectedTab: selectedSidebarItem == .platform(.kugou)
-                    )
-                    .modifier(iPadFloatingMiniPlayerModifier(
-                        isEnabled: selectedSidebarItem == .platform(.kugou),
-                        isDarkMode: colorScheme == .dark,
-                        presenter: zoomPresenter,
-                        onOpenQueue: { showMiniQueueSheet = true }
-                    ))
+                ForEach(player.sourcePolicy.enabledSyncPlatforms) { platform in
+                    Tab(platform.shortName, systemImage: platform.systemIcon, value: IPadSidebarItem.platform(platform)) {
+                        IPadPlatformPlaylistHubView(
+                            platform: platform,
+                            isSelectedTab: selectedSidebarItem == .platform(platform)
+                        )
+                        .modifier(iPadFloatingMiniPlayerModifier(
+                            isEnabled: selectedSidebarItem == .platform(platform),
+                            isDarkMode: colorScheme == .dark,
+                            presenter: zoomPresenter,
+                            onOpenQueue: { showMiniQueueSheet = true }
+                        ))
+                    }
                 }
             }
         }
@@ -270,7 +275,7 @@ struct RootTabView: View {
                 selectedTab = tab
                 switch tab {
                 case .home: selectedSidebarItem = .home
-                case .tuning: selectedSidebarItem = .tuning
+                case .playlists: selectedSidebarItem = .playlists
                 case .library: selectedSidebarItem = .recentlyAdded
                 case .search: selectedSidebarItem = .search
                 }
@@ -568,6 +573,8 @@ private final class ZoomPlayerPresenter {
             )
             .environment(player)
             .environment(library)
+            .environment(player.playlists)
+            .environment(player.downloads)
 
             let vc = NowPlayingHostingController(
                 rootView: rootView,

@@ -10,12 +10,15 @@ import SwiftUI
 struct NowPlayingSheetView: View {
     @Environment(PlayerStore.self) private var player
     @Environment(LibraryStore.self) private var library
+    @Environment(DownloadManager.self) private var downloads
 
     let onDismiss: () -> Void
 
     @State private var isScrubbing: Bool = false
     @State private var showQueueSheet: Bool = false
     @State private var showManualGlowSheet: Bool = false
+    @State private var showAddToPlaylistSheet: Bool = false
+    @State private var showPodcastNotesSheet: Bool = false
     @State private var showTrackJumpPopover: Bool = false
     @State private var bottomControlsHeight: CGFloat = 290
     @State private var lyricOverlayHeight: CGFloat = 60
@@ -439,6 +442,19 @@ struct NowPlayingSheetView: View {
                     ManualGlowEditorSheet()
                         .preferredColorScheme(.dark)
                 }
+                .sheet(isPresented: $showAddToPlaylistSheet) {
+                    if let cur = player.currentTrack {
+                        AddToPlaylistSheet(
+                            tracks: [cur],
+                            suggestedKind: cur.isPodcastEpisode ? .podcast : .music
+                        )
+                    }
+                }
+                .sheet(isPresented: $showPodcastNotesSheet) {
+                    if let cur = player.currentTrack {
+                        PodcastEpisodeNotesSheet(episode: cur)
+                    }
+                }
         }
         // 在独立 fullScreenCover 内显式锁定暗色，既不影响底层浅色 TabView，又让顶部时间/电量/信号状态栏图标自动呈清晰纯白色
         .preferredColorScheme(.dark)
@@ -566,31 +582,59 @@ struct NowPlayingSheetView: View {
                 .padding(.top, 14)
 
                 // iPad 宽屏完整 5 键播控：随机 / 上一首 / 播放暂停 / 下一首 / 循环
+                let isPodcast = player.currentTrack?.isPodcastEpisode == true
                 HStack(spacing: 0) {
-                    AppleMusicCleanIconButton(
-                        systemImage: "shuffle",
-                        iconFont: .system(size: 17, weight: .semibold),
-                        foreground: player.isShuffled ? .white : .white.opacity(0.56),
-                        hitSize: 40,
-                        isSolidPillActive: player.isShuffled
-                    ) {
-                        HapticsManager.shared.transportTap(isPrimary: false)
-                        player.toggleShuffle()
+                    if isPodcast {
+                        Menu {
+                            ForEach([Float(0.75), 1.0, 1.25, 1.5, 1.75, 2.0], id: \.self) { rate in
+                                Button {
+                                    player.setPlaybackRate(rate)
+                                } label: {
+                                    HStack {
+                                        Text(String(format: "%.2g×", rate))
+                                        if abs(player.playbackRate - rate) < 0.02 {
+                                            Image(systemName: "checkmark")
+                                        }
+                                    }
+                                }
+                            }
+                        } label: {
+                            Text(String(format: "%.2g×", player.playbackRate))
+                                .font(.system(size: 14, weight: .bold).monospacedDigit())
+                                .foregroundStyle(.white)
+                                .frame(width: 44, height: 40)
+                        }
+                        .accessibilityLabel("播放倍速")
+                    } else {
+                        AppleMusicCleanIconButton(
+                            systemImage: "shuffle",
+                            iconFont: .system(size: 17, weight: .semibold),
+                            foreground: player.isShuffled ? .white : .white.opacity(0.56),
+                            hitSize: 40,
+                            isSolidPillActive: player.isShuffled
+                        ) {
+                            HapticsManager.shared.transportTap(isPrimary: false)
+                            player.toggleShuffle()
+                        }
+                        .accessibilityLabel(player.isShuffled ? "关闭随机播放" : "开启随机播放")
                     }
-                    .accessibilityLabel(player.isShuffled ? "关闭随机播放" : "开启随机播放")
 
                     Spacer(minLength: 8)
 
                     AppleMusicCleanIconButton(
-                        systemImage: "backward.fill",
-                        iconFont: .system(size: 28, weight: .semibold),
+                        systemImage: isPodcast ? "gobackward.15" : "backward.fill",
+                        iconFont: .system(size: isPodcast ? 25 : 28, weight: .semibold),
                         foreground: .white,
                         hitSize: 50
                     ) {
                         HapticsManager.shared.transportTap(isPrimary: false)
-                        player.previousTrack()
+                        if isPodcast {
+                            player.skipBackward(seconds: 15)
+                        } else {
+                            player.previousTrack()
+                        }
                     }
-                    .accessibilityLabel("上一首")
+                    .accessibilityLabel(isPodcast ? "快退 15 秒" : "上一首")
 
                     Spacer(minLength: 8)
 
@@ -608,29 +652,45 @@ struct NowPlayingSheetView: View {
                     Spacer(minLength: 8)
 
                     AppleMusicCleanIconButton(
-                        systemImage: "forward.fill",
-                        iconFont: .system(size: 28, weight: .semibold),
+                        systemImage: isPodcast ? "goforward.30" : "forward.fill",
+                        iconFont: .system(size: isPodcast ? 25 : 28, weight: .semibold),
                         foreground: .white,
                         hitSize: 50
                     ) {
                         HapticsManager.shared.transportTap(isPrimary: false)
-                        player.nextTrack()
+                        if isPodcast {
+                            player.skipForward(seconds: 30)
+                        } else {
+                            player.nextTrack()
+                        }
                     }
-                    .accessibilityLabel("下一首")
+                    .accessibilityLabel(isPodcast ? "快进 30 秒" : "下一首")
 
                     Spacer(minLength: 8)
 
-                    AppleMusicCleanIconButton(
-                        systemImage: player.repeatMode == .one ? "repeat.1" : "repeat",
-                        iconFont: .system(size: 17, weight: .semibold),
-                        foreground: player.repeatMode == .off ? .white.opacity(0.56) : .white,
-                        hitSize: 40,
-                        isSolidPillActive: player.repeatMode != .off
-                    ) {
-                        HapticsManager.shared.transportTap(isPrimary: false)
-                        player.cycleRepeatMode()
+                    if isPodcast {
+                        AppleMusicCleanIconButton(
+                            systemImage: "doc.text",
+                            iconFont: .system(size: 17, weight: .semibold),
+                            foreground: .white.opacity(0.86),
+                            hitSize: 40
+                        ) {
+                            showPodcastNotesSheet = true
+                        }
+                        .accessibilityLabel("节目简介")
+                    } else {
+                        AppleMusicCleanIconButton(
+                            systemImage: player.repeatMode == .one ? "repeat.1" : "repeat",
+                            iconFont: .system(size: 17, weight: .semibold),
+                            foreground: player.repeatMode == .off ? .white.opacity(0.56) : .white,
+                            hitSize: 40,
+                            isSolidPillActive: player.repeatMode != .off
+                        ) {
+                            HapticsManager.shared.transportTap(isPrimary: false)
+                            player.cycleRepeatMode()
+                        }
+                        .accessibilityLabel("切换循环模式")
                     }
-                    .accessibilityLabel("切换循环模式")
                 }
                 .padding(.top, 18)
 
@@ -809,6 +869,57 @@ struct NowPlayingSheetView: View {
 
         Section {
             LocalLibraryAction(track: track)
+            Button {
+                showAddToPlaylistSheet = true
+            } label: {
+                Label("添加到播放列表...", systemImage: "text.badge.plus")
+            }
+            if !track.isLocalAudioFile {
+                if downloads.isDownloaded(track) {
+                    Button(role: .destructive) {
+                        downloads.deleteRecord(recordId: track.canonicalKey)
+                        player.showTransientBanner("已移除本地离线缓存")
+                    } label: {
+                        Label("已离线下载（点击移除缓存）", systemImage: "arrow.down.circle.fill")
+                    }
+                } else {
+                    Button {
+                        player.enqueueBatchDownload([track], sourceGroupTitle: track.podcastShowName ?? track.album)
+                    } label: {
+                        Label("下载到本地离线播放", systemImage: "arrow.down.circle")
+                    }
+                }
+            }
+            if track.isPodcastEpisode {
+                Button {
+                    showPodcastNotesSheet = true
+                } label: {
+                    Label("查看节目简介", systemImage: "doc.text")
+                }
+                Button {
+                    player.previousTrack()
+                } label: {
+                    Label("上一集", systemImage: "backward.end")
+                }
+                Button {
+                    player.nextTrack()
+                } label: {
+                    Label("下一集", systemImage: "forward.end")
+                }
+            }
+            Picker(
+                selection: Binding(
+                    get: { player.playbackRate },
+                    set: { player.setPlaybackRate($0) }
+                )
+            ) {
+                ForEach([Float(0.75), 1.0, 1.25, 1.5, 1.75, 2.0], id: \.self) { rate in
+                    Text(String(format: "%.2g×", rate)).tag(rate)
+                }
+            } label: {
+                Label("播放倍速（\(String(format: "%.2g×", player.playbackRate))）", systemImage: "speedometer")
+            }
+            .pickerStyle(.menu)
             Button {
                 showManualGlowSheet = true
             } label: {
@@ -1063,19 +1174,24 @@ struct NowPlayingSheetView: View {
             .opacity(hidden ? 0.0 : 1.0)
             .animation(alphaSpring, value: hidden)
 
-            // Tier 2 (0.6× ΔY): 上一首 / 播放暂停 / 下一首（原版干净白色大图标，上下留足呼吸间距）
+            // Tier 2 (0.6× ΔY): 歌曲模式为上一首/播放暂停/下一首；播客模式为快退15s/播放暂停/快进30s
+            let isPodcast = player.currentTrack?.isPodcastEpisode == true
             HStack(spacing: compact ? 32 : 52) {
                 AppleMusicCleanIconButton(
-                    systemImage: "backward.fill",
-                    iconFont: .system(size: 29, weight: .semibold),
+                    systemImage: isPodcast ? "gobackward.15" : "backward.fill",
+                    iconFont: .system(size: isPodcast ? 27 : 29, weight: .semibold),
                     foreground: .white,
                     hitSize: 54
                 ) {
                     HapticsManager.shared.transportTap(isPrimary: false)
-                    player.previousTrack()
+                    if isPodcast {
+                        player.skipBackward(seconds: 15)
+                    } else {
+                        player.previousTrack()
+                    }
                     revealControlsAndResetTimer()
                 }
-                .accessibilityLabel("上一首")
+                .accessibilityLabel(isPodcast ? "快退 15 秒" : "上一首")
 
                 AppleMusicCleanIconButton(
                     systemImage: player.isPlaying ? "pause.fill" : "play.fill",
@@ -1090,16 +1206,20 @@ struct NowPlayingSheetView: View {
                 .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
 
                 AppleMusicCleanIconButton(
-                    systemImage: "forward.fill",
-                    iconFont: .system(size: 29, weight: .semibold),
+                    systemImage: isPodcast ? "goforward.30" : "forward.fill",
+                    iconFont: .system(size: isPodcast ? 27 : 29, weight: .semibold),
                     foreground: .white,
                     hitSize: 54
                 ) {
                     HapticsManager.shared.transportTap(isPrimary: false)
-                    player.nextTrack()
+                    if isPodcast {
+                        player.skipForward(seconds: 30)
+                    } else {
+                        player.nextTrack()
+                    }
                     revealControlsAndResetTimer()
                 }
-                .accessibilityLabel("下一首")
+                .accessibilityLabel(isPodcast ? "快进 30 秒" : "下一首")
             }
             .padding(.top, compact ? 4 : 22)
             .offset(y: hidden ? travelY * 0.6 : 0)
@@ -1115,22 +1235,59 @@ struct NowPlayingSheetView: View {
                 .opacity(hidden ? 0.0 : 1.0)
                 .animation(alphaSpring, value: hidden)
 
-            // Tier 4 (0.2× ΔY): 底部三功能键：歌词开关 / AirPlay / 待播队列（干净无白边，歌词激活态采用原版白底反色圆点）
+            // Tier 4 (0.2× ΔY): 歌曲为歌词/AirPlay/队列；播客为倍速/节目简介/AirPlay/队列
             VStack(spacing: 3) {
                 HStack {
-                    AppleMusicCleanIconButton(
-                        systemImage: "quote.bubble.fill",
-                        iconFont: .system(size: 19, weight: .medium),
-                        foreground: .white.opacity(0.82),
-                        hitSize: 44,
-                        isSolidPillActive: player.showLyrics
-                    ) {
-                        HapticsManager.shared.toggleSwitch()
-                        withAnimation(.spring(duration: 0.44, bounce: 0.04)) {
-                            player.showLyrics.toggle()
+                    if isPodcast {
+                        Menu {
+                            ForEach([Float(0.75), 1.0, 1.25, 1.5, 1.75, 2.0], id: \.self) { rate in
+                                Button {
+                                    player.setPlaybackRate(rate)
+                                } label: {
+                                    HStack {
+                                        Text(String(format: "%.2g×", rate))
+                                        if abs(player.playbackRate - rate) < 0.02 {
+                                            Image(systemName: "checkmark")
+                                        }
+                                    }
+                                }
+                            }
+                        } label: {
+                            Text(String(format: "%.2g×", player.playbackRate))
+                                .font(.system(size: 15, weight: .bold).monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.92))
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
+                        .accessibilityLabel("播放倍速")
+
+                        Spacer()
+
+                        AppleMusicCleanIconButton(
+                            systemImage: "doc.text",
+                            iconFont: .system(size: 19, weight: .medium),
+                            foreground: .white.opacity(0.84),
+                            hitSize: 44
+                        ) {
+                            HapticsManager.shared.toggleSwitch()
+                            showPodcastNotesSheet = true
+                        }
+                        .accessibilityLabel("查看节目简介")
+                    } else {
+                        AppleMusicCleanIconButton(
+                            systemImage: "quote.bubble.fill",
+                            iconFont: .system(size: 19, weight: .medium),
+                            foreground: .white.opacity(0.82),
+                            hitSize: 44,
+                            isSolidPillActive: player.showLyrics
+                        ) {
+                            HapticsManager.shared.toggleSwitch()
+                            withAnimation(.spring(duration: 0.44, bounce: 0.04)) {
+                                player.showLyrics.toggle()
+                            }
+                        }
+                        .accessibilityLabel(player.showLyrics ? "隐藏歌词" : "显示歌词")
                     }
-                    .accessibilityLabel(player.showLyrics ? "隐藏歌词" : "显示歌词")
 
                     Spacer()
 

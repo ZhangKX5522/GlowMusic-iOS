@@ -95,6 +95,31 @@
 		AA110001BB220001CC330005 /* ArtistDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA110001BB220001CC330103 /* ArtistDetailView.swift */; };
 		AA110001BB220001CC330006 /* AlbumDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA110001BB220001CC330104 /* AlbumDetailView.swift */; };
 		AA110001BB220001CC330007 /* MusicProfileAndSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA110001BB220001CC330105 /* MusicProfileAndSyncTests.swift */; };
+		BB220001CC330001DD440001 /* SourcePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440101 /* SourcePolicy.swift */; };
+		BB220001CC330001DD440002 /* SourcePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440101 /* SourcePolicy.swift */; };
+		BB220001CC330001DD440003 /* PlaylistsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440102 /* PlaylistsView.swift */; };
+		BB220001CC330001DD440004 /* PlaylistModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440103 /* PlaylistModels.swift */; };
+		BB220001CC330001DD440005 /* PlaylistModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440103 /* PlaylistModels.swift */; };
+		BB220001CC330001DD440006 /* PlaylistStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440104 /* PlaylistStore.swift */; };
+		BB220001CC330001DD440007 /* PlaylistStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440104 /* PlaylistStore.swift */; };
+		BB220001CC330001DD440008 /* PlaylistDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440105 /* PlaylistDetailView.swift */; };
+		BB220001CC330001DD440009 /* AddToPlaylistSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440106 /* AddToPlaylistSheet.swift */; };
+		BB220001CC330001DD440010 /* PlaylistStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440107 /* PlaylistStateTests.swift */; };
+		BB220001CC330001DD440011 /* PodcastModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440108 /* PodcastModels.swift */; };
+		BB220001CC330001DD440012 /* PodcastModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440108 /* PodcastModels.swift */; };
+		BB220001CC330001DD440013 /* NativeNeteaseService+Podcast.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440109 /* NativeNeteaseService+Podcast.swift */; };
+		BB220001CC330001DD440014 /* NativeNeteaseService+Podcast.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440109 /* NativeNeteaseService+Podcast.swift */; };
+		BB220001CC330001DD440015 /* PodcastDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440110 /* PodcastDetailView.swift */; };
+		BB220001CC330001DD440016 /* DownloadModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440111 /* DownloadModels.swift */; };
+		BB220001CC330001DD440017 /* DownloadModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440111 /* DownloadModels.swift */; };
+		BB220001CC330001DD440018 /* DownloadManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440112 /* DownloadManager.swift */; };
+		BB220001CC330001DD440019 /* DownloadManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440112 /* DownloadManager.swift */; };
+		BB220001CC330001DD440020 /* DownloadsManagerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440113 /* DownloadsManagerView.swift */; };
+		BB220001CC330001DD440021 /* DownloadManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440114 /* DownloadManagerTests.swift */; };
+		BB220001CC330001DD440022 /* LocalAudioImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440115 /* LocalAudioImporter.swift */; };
+		BB220001CC330001DD440023 /* LocalAudioImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440115 /* LocalAudioImporter.swift */; };
+		BB220001CC330001DD440024 /* LocalLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440116 /* LocalLibraryView.swift */; };
+		BB220001CC330001DD440025 /* LocalImporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440117 /* LocalImporterTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -157,6 +182,23 @@
 		AA110001BB220001CC330103 /* ArtistDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Views/Components/ArtistDetailView.swift"; sourceTree = "<group>"; };
 		AA110001BB220001CC330104 /* AlbumDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Views/Components/AlbumDetailView.swift"; sourceTree = "<group>"; };
 		AA110001BB220001CC330105 /* MusicProfileAndSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicProfileAndSyncTests.swift; sourceTree = "<group>"; };
+		BB220001CC330001DD440101 /* SourcePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Models/SourcePolicy.swift"; sourceTree = "<group>"; };
+		BB220001CC330001DD440102 /* PlaylistsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Views/Playlists/PlaylistsView.swift"; sourceTree = "<group>"; };
+		BB220001CC330001DD440103 /* PlaylistModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Models/PlaylistModels.swift"; sourceTree = "<group>"; };
+		BB220001CC330001DD440104 /* PlaylistStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Services/PlaylistStore.swift"; sourceTree = "<group>"; };
+		BB220001CC330001DD440105 /* PlaylistDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Views/Playlists/PlaylistDetailView.swift"; sourceTree = "<group>"; };
+		BB220001CC330001DD440106 /* AddToPlaylistSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Views/Playlists/AddToPlaylistSheet.swift"; sourceTree = "<group>"; };
+		BB220001CC330001DD440107 /* PlaylistStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistStateTests.swift; sourceTree = "<group>"; };
+		BB220001CC330001DD440108 /* PodcastModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Models/PodcastModels.swift"; sourceTree = "<group>"; };
+		BB220001CC330001DD440109 /* NativeNeteaseService+Podcast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Services/NativeMusic/NativeNeteaseService+Podcast.swift"; sourceTree = "<group>"; };
+		BB220001CC330001DD440110 /* PodcastDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Views/Podcast/PodcastDetailView.swift"; sourceTree = "<group>"; };
+		BB220001CC330001DD440111 /* DownloadModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Models/DownloadModels.swift"; sourceTree = "<group>"; };
+		BB220001CC330001DD440112 /* DownloadManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Services/DownloadManager.swift"; sourceTree = "<group>"; };
+		BB220001CC330001DD440113 /* DownloadsManagerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Views/Library/DownloadsManagerView.swift"; sourceTree = "<group>"; };
+		BB220001CC330001DD440114 /* DownloadManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadManagerTests.swift; sourceTree = "<group>"; };
+		BB220001CC330001DD440115 /* LocalAudioImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Services/LocalAudioImporter.swift"; sourceTree = "<group>"; };
+		BB220001CC330001DD440116 /* LocalLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Views/Library/LocalLibraryView.swift"; sourceTree = "<group>"; };
+		BB220001CC330001DD440117 /* LocalImporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalImporterTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -216,6 +258,8 @@
 				F1405B24BFC8CF02EE00C4FF /* Views */,
 				F9BC79B8332A9E7C9FACCC9D /* Views/Components */,
 				A8058D36B02F7634B48DD923 /* Views/Home */,
+				BB220001CC330001DD440201 /* Views/Playlists */,
+				BB220001CC330001DD440202 /* Views/Podcast */,
 				F9B4FA8440A51A419046FB3A /* Views/Library */,
 				93FD88412DF8F2DC8081CE11 /* Views/Player */,
 				D56F90D35235305194ECA31C /* Views/Search */,
@@ -231,6 +275,10 @@
 			children = (
 				4B36114C01AFD85C8F5FF50B /* EngineConfigModel.swift */,
 				C5D3A1A667771D31EA91BB1C /* LibraryBackupModel.swift */,
+				BB220001CC330001DD440101 /* SourcePolicy.swift */,
+				BB220001CC330001DD440103 /* PlaylistModels.swift */,
+				BB220001CC330001DD440108 /* PodcastModels.swift */,
+				BB220001CC330001DD440111 /* DownloadModels.swift */,
 				136ECDEDC929907DF482F30C /* TrackModels.swift */,
 			);
 			name = "Models";
@@ -247,6 +295,9 @@
 				A1B2C3D45E6F708192A3B410 /* KeychainStore.swift */,
 				25FB7A055F4617F6FFB0C433 /* BridgeAPIClient.swift */,
 				56B2D8F865D063D3621DDA18 /* LibraryStore.swift */,
+				BB220001CC330001DD440104 /* PlaylistStore.swift */,
+				BB220001CC330001DD440112 /* DownloadManager.swift */,
+				BB220001CC330001DD440115 /* LocalAudioImporter.swift */,
 				30431F8EB3DB0059AFB7AE1B /* PlayerStore.swift */,
 			);
 			name = "Services";
@@ -267,6 +318,7 @@
 			children = (
 				CD633CE71D6BC3BCB8C8505E /* NativeMusicHub.swift */,
 				68A292300D874EF6973CCA1B /* NativeNeteaseService.swift */,
+				BB220001CC330001DD440109 /* NativeNeteaseService+Podcast.swift */,
 				043C4E16461FFA123AA5662B /* NativeQqService.swift */,
 				D2B83E5C8F495E21B6C7D932 /* NativeKugouService.swift */,
 				AA110001BB220001CC330101 /* AppleCatalogService.swift */,
@@ -322,10 +374,30 @@
 			name = "Views/Home";
 			sourceTree = "<group>";
 		};
+		BB220001CC330001DD440201 /* Views/Playlists */ = {
+			isa = PBXGroup;
+			children = (
+				BB220001CC330001DD440102 /* PlaylistsView.swift */,
+				BB220001CC330001DD440105 /* PlaylistDetailView.swift */,
+				BB220001CC330001DD440106 /* AddToPlaylistSheet.swift */,
+			);
+			name = "Views/Playlists";
+			sourceTree = "<group>";
+		};
+		BB220001CC330001DD440202 /* Views/Podcast */ = {
+			isa = PBXGroup;
+			children = (
+				BB220001CC330001DD440110 /* PodcastDetailView.swift */,
+			);
+			name = "Views/Podcast";
+			sourceTree = "<group>";
+		};
 		F9B4FA8440A51A419046FB3A /* Views/Library */ = {
 			isa = PBXGroup;
 			children = (
 				213E61DCB5D044654E0185D0 /* LibraryView.swift */,
+				BB220001CC330001DD440116 /* LocalLibraryView.swift */,
+				BB220001CC330001DD440113 /* DownloadsManagerView.swift */,
 			);
 			name = "Views/Library";
 			sourceTree = "<group>";
@@ -365,6 +437,9 @@
 				888A516DD886DB863CFFB2DD /* LyricBaselineTests.swift */,
 				8A271DE2FF257F1B56712285 /* AuditRegressionTests.swift */,
 				AA110001BB220001CC330105 /* MusicProfileAndSyncTests.swift */,
+				BB220001CC330001DD440107 /* PlaylistStateTests.swift */,
+				BB220001CC330001DD440114 /* DownloadManagerTests.swift */,
+				BB220001CC330001DD440117 /* LocalImporterTests.swift */,
 				224982D3C45BDF7FF519F387 /* fixtures */,
 			);
 			path = GlowMusicTests;
@@ -468,6 +543,10 @@
 				25ED436591C1B0F74387CAAE /* GlowMusicApp.swift in Sources */,
 				BB156AAB21086C68F8A61684 /* EngineConfigModel.swift in Sources */,
 				4E5F9003D45DC1481685893C /* LibraryBackupModel.swift in Sources */,
+				BB220001CC330001DD440001 /* SourcePolicy.swift in Sources */,
+				BB220001CC330001DD440004 /* PlaylistModels.swift in Sources */,
+				BB220001CC330001DD440011 /* PodcastModels.swift in Sources */,
+				BB220001CC330001DD440016 /* DownloadModels.swift in Sources */,
 				CE70D2BF7FF35F2C550F14D1 /* TrackModels.swift in Sources */,
 				217611DE7ECE302A1A012335 /* ArtworkPaletteExtractor.swift in Sources */,
 				8D871AA54ECCC1C1121908E3 /* AudioEngine.swift in Sources */,
@@ -477,12 +556,16 @@
 				A1B2C3D45E6F708192A3B411 /* KeychainStore.swift in Sources */,
 				DA98DEAB15874B82F603688A /* BridgeAPIClient.swift in Sources */,
 				DC42605A6BE84EE9E676596E /* LibraryStore.swift in Sources */,
+				BB220001CC330001DD440006 /* PlaylistStore.swift in Sources */,
+				BB220001CC330001DD440018 /* DownloadManager.swift in Sources */,
+				BB220001CC330001DD440022 /* LocalAudioImporter.swift in Sources */,
 				382E829D18CC7EBBF8552F30 /* PlayerStore.swift in Sources */,
 				907236226F79A7E3D5121C39 /* NativeLyricsCrypto.swift in Sources */,
 				4E12F8454C9F85B178DCA525 /* NativeLyricsMatcher.swift in Sources */,
 				7B5EBEF179DF020A321DE97C /* NativeLyricsService.swift in Sources */,
 				0F0725C53D76B183141B1078 /* NativeMusicHub.swift in Sources */,
 				AE2D2DB160BC5A96B83213F7 /* NativeNeteaseService.swift in Sources */,
+				BB220001CC330001DD440013 /* NativeNeteaseService+Podcast.swift in Sources */,
 				BE9E61EC858C0EFB24594F2E /* NativeQqService.swift in Sources */,
 				C1A92F4B7E384D10A5B6C821 /* NativeKugouService.swift in Sources */,
 				AA110001BB220001CC330001 /* AppleCatalogService.swift in Sources */,
@@ -506,7 +589,13 @@
 				0C45C5B76BFBA017377DA816 /* FluidAlbumBackgroundView.swift in Sources */,
 				50F75BA728749649324632D9 /* GlassHelpers.swift in Sources */,
 				81B096EBFEB9A492B10DAF36 /* HomeView.swift in Sources */,
+				BB220001CC330001DD440003 /* PlaylistsView.swift in Sources */,
+				BB220001CC330001DD440008 /* PlaylistDetailView.swift in Sources */,
+				BB220001CC330001DD440009 /* AddToPlaylistSheet.swift in Sources */,
+				BB220001CC330001DD440015 /* PodcastDetailView.swift in Sources */,
 				773A33334066413BD3C39924 /* LibraryView.swift in Sources */,
+				BB220001CC330001DD440024 /* LocalLibraryView.swift in Sources */,
+				BB220001CC330001DD440020 /* DownloadsManagerView.swift in Sources */,
 				9986B332A9C25B70CCDA139F /* ManualGlowEditorSheet.swift in Sources */,
 				203D32E898057FFE9C31D60E /* MiniPlayerBarView.swift in Sources */,
 				3FEFF3FF049B29B858A67DA3 /* NowPlayingSheetView.swift in Sources */,
@@ -523,6 +612,10 @@
 			files = (
 				05F57303DE10C15FE07C7AF2 /* EngineConfigModel.swift in Sources */,
 				C95A6A0D89360D094541F9BE /* LibraryBackupModel.swift in Sources */,
+				BB220001CC330001DD440002 /* SourcePolicy.swift in Sources */,
+				BB220001CC330001DD440005 /* PlaylistModels.swift in Sources */,
+				BB220001CC330001DD440012 /* PodcastModels.swift in Sources */,
+				BB220001CC330001DD440017 /* DownloadModels.swift in Sources */,
 				605A737002F1A6A37C7B0EFB /* TrackModels.swift in Sources */,
 				E72AAEE91575AD7304D55465 /* ArtworkPaletteExtractor.swift in Sources */,
 				61B59DAE65516CC721CE4798 /* AudioEngine.swift in Sources */,
@@ -532,12 +625,16 @@
 				A1B2C3D45E6F708192A3B412 /* KeychainStore.swift in Sources */,
 				9D62143607E846E959A119F8 /* BridgeAPIClient.swift in Sources */,
 				0D6F1B8F6A6E59021D3B6490 /* LibraryStore.swift in Sources */,
+				BB220001CC330001DD440007 /* PlaylistStore.swift in Sources */,
+				BB220001CC330001DD440019 /* DownloadManager.swift in Sources */,
+				BB220001CC330001DD440023 /* LocalAudioImporter.swift in Sources */,
 				FABDF3BF8EE3BB49D504E473 /* PlayerStore.swift in Sources */,
 				31795674BBEE218B2D653863 /* NativeLyricsCrypto.swift in Sources */,
 				A231A3C1EC7CA50FB36D4B8B /* NativeLyricsMatcher.swift in Sources */,
 				DBDF0D1297EFA28B0505CD3B /* NativeLyricsService.swift in Sources */,
 				4D596C135AF51423A37D6CFC /* NativeMusicHub.swift in Sources */,
 				57812BA95994D35D210E347A /* NativeNeteaseService.swift in Sources */,
+				BB220001CC330001DD440014 /* NativeNeteaseService+Podcast.swift in Sources */,
 				96681572A7A347859AAC7A9F /* NativeQqService.swift in Sources */,
 				E836A920A8C00AC7FF3C0A64 /* NativeKugouService.swift in Sources */,
 				AA110001BB220001CC330002 /* AppleCatalogService.swift in Sources */,
@@ -557,6 +654,9 @@
 				0301A62D3AA7173010B35065 /* LyricBaselineTests.swift in Sources */,
 				C2497719FFF4B1F32D3FCB3C /* AuditRegressionTests.swift in Sources */,
 				AA110001BB220001CC330007 /* MusicProfileAndSyncTests.swift in Sources */,
+				BB220001CC330001DD440010 /* PlaylistStateTests.swift in Sources */,
+				BB220001CC330001DD440021 /* DownloadManagerTests.swift in Sources */,
+				BB220001CC330001DD440025 /* LocalImporterTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -604,7 +704,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 41;
+				CURRENT_PROJECT_VERSION = 42;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GlowMusic/Info.plist;
@@ -613,7 +713,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 4.0.1;
+				MARKETING_VERSION = 4.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.glowmusic.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -628,7 +728,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 41;
+				CURRENT_PROJECT_VERSION = 42;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GlowMusic/Info.plist;
@@ -637,7 +737,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 4.0.1;
+				MARKETING_VERSION = 4.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.glowmusic.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

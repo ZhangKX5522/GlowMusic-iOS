@@ -9,6 +9,8 @@ import UIKit
 @MainActor
 final class PlayerStore {
     let library: LibraryStore
+    let playlists: PlaylistStore
+    let downloads: DownloadManager
     let mirrorStore: LibraryMirrorStore
     let favoriteCoordinator: FavoriteCoordinator
     let systemVolume: SystemVolumeController
@@ -41,7 +43,11 @@ final class PlayerStore {
     var audioRouteName: String = SystemVolumeController.readCurrentAudioRouteName()
     var isShuffled: Bool = false
     var repeatMode: RepeatMode = .off
+    var playbackRate: Float = 1.0
     var qualityBadge: String = "无损"
+
+    var activePlaylistId: String? { playlists.activePlaylistId }
+    var activePlaylist: UserPlaylist? { playlists.activePlaylist }
 
     // MARK: - UI & Sheet Presentation
     var isPlayerExpanded: Bool = false {
@@ -100,6 +106,7 @@ final class PlayerStore {
     var bridgeOnline: Bool = false
     var bridgeSettings: BridgeAppSettings = .default
     var kugouQuality: KugouQuality = .flac
+    var sourcePolicy: AudioSourcePolicy = .default
     var accounts: AccountsState = .empty
     var appleMusicSyncEnabled: Bool = false
     var lyricEngineMode: LyricEngineMode = .auto
@@ -113,10 +120,15 @@ final class PlayerStore {
     var homeShelves: [CatalogShelf] = []
     var officialCharts: [CatalogCard] = []
     var recommendedPlaylists: [CatalogCard] = []
+    var podcastHomeSections: [PodcastHomeSection] = []
+    var subscribedPodcasts: [PodcastShow] = []
+    var isLoadingPodcasts: Bool = false
     var catalogBackend: String = "netease"
     var isLoadingCatalog: Bool = false
     var searchHistory: [String] = []
     private var cachedHomeShelvesByBackend: [String: [CatalogShelf]] = [:]
+    private var cachedChartsByBackend: [String: [CatalogCard]] = [:]
+    private var cachedRecommendedPlaylistsByBackend: [String: [CatalogCard]] = [:]
     /// 歌单/榜单详情内存缓存（按 backend|kind|id 键缓存，防止从全屏播放页返回或重进歌单时重新加载丢滚动位置）
     @ObservationIgnored private var catalogDetailCache: [String: CatalogDetail] = [:]
     @ObservationIgnored private var catalogDetailCacheOrder: [String] = []
@@ -136,8 +148,10 @@ final class PlayerStore {
     @ObservationIgnored private var inFlightArtistLoads: [String: (generation: UInt64, task: Task<ArtistProfile, Error>)] = [:]
     @ObservationIgnored private var inFlightAlbumLoads: [String: (generation: UInt64, task: Task<AlbumProfile, Error>)] = [:]
     @ObservationIgnored private var inflightEnrichKeys: Set<String> = []
-    /// 启动恢复最近一次听的歌时为 true：仅展示封面/标题与歌词不自动出声，点播放时无缝走完整起播解析
+    /// 启动恢复最近一次听的歌或恢复暂停态播放列表断点时为 true：仅展示封面/标题/精确断点时间与歌词不自动出声，点播放时无缝从断点起播
     private(set) var isCurrentTrackPendingLoad: Bool = false
+    private(set) var pendingResumePositionSec: Double = 0
+    @ObservationIgnored private var lastPlaylistProgressPersistAt: CFTimeInterval = 0
 
     // MARK: - Monotonic Clock Calibration for Codex Stage
     private var timelineSeq: Int = 0
@@ -192,6 +206,7 @@ final class PlayerStore {
     private let localNeQualityKey = "glowmusic.localNeQuality.v1"
     private let localQqQualityKey = "glowmusic.localQqQuality.v1"
     private let localKugouQualityKey = "glowmusic.localKugouQuality.v1"
+    private let sourcePolicyKey = "glowmusic.audioSourcePolicy.v1"
 
     var api: BridgeAPIClient {
         BridgeAPIClient(baseURLString: bridgeBaseURL, transport: bridgeTransport)
@@ -199,6 +214,8 @@ final class PlayerStore {
 
     init(
         library: LibraryStore,
+        playlists: PlaylistStore? = nil,
+        downloads: DownloadManager? = nil,
         mirrorStore: LibraryMirrorStore? = nil,
         favoriteCoordinator: FavoriteCoordinator? = nil,
         systemVolume: SystemVolumeController = .shared,
@@ -207,6 +224,8 @@ final class PlayerStore {
         musicHub: NativeMusicHub = .shared
     ) {
         self.library = library
+        self.playlists = playlists ?? PlaylistStore()
+        self.downloads = downloads ?? DownloadManager()
         self.musicHub = musicHub
         self.systemVolume = systemVolume
         let resolvedMirror = mirrorStore ?? LibraryMirrorStore()
@@ -233,11 +252,22 @@ final class PlayerStore {
             }
         }
 
-        // 启动时自动停留在最近一次播放的歌曲（暂停状态，不自动出声，点播放即无缝起播）
-        if let lastPlayed = library.recent.first {
+        // 启动恢复：优先恢复上次活动的播放列表曲目与精确断点（静默暂停态，不自动出声），其次回退最近播放
+        if let activePl = self.playlists.activePlaylist,
+           let saved = activePl.resolvedSavedTrack() {
+            let ordered = activePl.orderedTracks
+            self.queue = ordered
+            self.queueIndex = saved.index
+            self.isPlayingAppQueue = ordered.count > 1
+            self.isShuffled = activePl.playbackState.isShuffled
+            self.repeatMode = activePl.playbackState.repeatMode
+            self.playbackRate = activePl.playbackState.playbackRate
+            self.audio.setPlaybackRate(activePl.playbackState.playbackRate)
+            prepareRestoredTrackWithoutAutoplay(saved.track, resumePositionSec: activePl.playbackState.positionSec)
+        } else if let lastPlayed = library.recent.first {
             self.queue = library.recent
             self.queueIndex = 0
-            prepareRestoredTrackWithoutAutoplay(lastPlayed)
+            prepareRestoredTrackWithoutAutoplay(lastPlayed, resumePositionSec: 0)
         }
 
         // 启动时若原生 Apple Music 正在播放，自动接管无损联动；若未播放则保持静默，不影响网易云/QQ/酷狗点播
@@ -307,7 +337,8 @@ final class PlayerStore {
             if let remoteArt = await musicHub.lookupItunesArtworkUrl(
                 title: item.title,
                 artist: item.artist,
-                storefront: sf
+                storefront: sf,
+                enabledBackends: sourcePolicy.enabledPlaybackBackends
             ) {
                 pendingBatchUpdates.append((track: item, artworkUrl: remoteArt))
                 if currentTrack?.canonicalKey == item.canonicalKey {
@@ -350,13 +381,60 @@ final class PlayerStore {
         accountRevision[platform, default: 0] &+= 1
     }
 
+    func updateSourcePolicy(_ newPolicy: AudioSourcePolicy) {
+        let oldPolicy = sourcePolicy
+        sourcePolicy = newPolicy
+        if let data = try? JSONEncoder().encode(newPolicy) {
+            defaults.set(data, forKey: sourcePolicyKey)
+        }
+
+        // 若当前主页音源已被关闭，自动回切至网易云主源
+        if !newPolicy.isBackendEnabled(catalogBackend) {
+            catalogBackend = "netease"
+            homeShelves = cachedHomeShelvesByBackend["netease"] ?? []
+        }
+
+        // 清理已关闭音源的账号展示与镜像作用域，避免残留或继续后台同步
+        if !newPolicy.enableQQMusic {
+            accounts.qq = .empty
+            cachedChartsByBackend.removeValue(forKey: "qq")
+            cachedRecommendedPlaylistsByBackend.removeValue(forKey: "qq")
+            cachedHomeShelvesByBackend.removeValue(forKey: "qq")
+        }
+        if !newPolicy.enableKugou {
+            accounts.kugou = .empty
+            cachedChartsByBackend.removeValue(forKey: "kugou")
+            cachedRecommendedPlaylistsByBackend.removeValue(forKey: "kugou")
+            cachedHomeShelvesByBackend.removeValue(forKey: "kugou")
+        }
+        rebuildEnabledCatalogAggregates()
+        syncAccountScopesAndRefreshMirrors(triggerRefresh: true)
+
+        // 若用户刚刚手动开启了 QQ 音乐或酷狗，仅按需校验新开启平台的账号态（不主动拉取三大音源主页）
+        let newlyEnabledQQ = !oldPolicy.enableQQMusic && newPolicy.enableQQMusic
+        let newlyEnabledKugou = !oldPolicy.enableKugou && newPolicy.enableKugou
+        if newlyEnabledQQ || newlyEnabledKugou {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if newlyEnabledQQ && self.sourcePolicy.enableQQMusic {
+                    self.accounts.qq = await NativeQqService.shared.verifyAccount()
+                }
+                if newlyEnabledKugou && self.sourcePolicy.enableKugou {
+                    self.accounts.kugou = await NativeKugouService.shared.verifyAccount()
+                }
+                self.syncAccountScopesAndRefreshMirrors(triggerRefresh: true)
+            }
+        }
+    }
+
     func refreshBridgeHealthAndSettings() async {
         refreshRevision &+= 1
         let request = refreshRevision
         let revisions = accountRevision
+        let policy = sourcePolicy
         async let nativeNe = NativeNeteaseService.shared.verifyAccount()
-        async let nativeQq = NativeQqService.shared.verifyAccount()
-        async let nativeKg = NativeKugouService.shared.verifyAccount()
+        async let nativeQq: QQAccountInfo = policy.enableQQMusic ? NativeQqService.shared.verifyAccount() : .empty
+        async let nativeKg: KugouAccountInfo = policy.enableKugou ? NativeKugouService.shared.verifyAccount() : .empty
         async let healthTask = api.checkHealth()
         let (ne, qq, kg) = await (nativeNe, nativeQq, nativeKg)
         guard request == refreshRevision, !Task.isCancelled else { return }
@@ -364,8 +442,8 @@ final class PlayerStore {
         for platform in SyncPlatform.allCases where revisions[platform] == accountRevision[platform] && !changingAccounts.contains(platform) {
             switch platform {
             case .netease: accounts.netease = ne
-            case .qq: accounts.qq = qq
-            case .kugou: accounts.kugou = kg
+            case .qq: accounts.qq = sourcePolicy.enableQQMusic ? qq : .empty
+            case .kugou: accounts.kugou = sourcePolicy.enableKugou ? kg : .empty
             }
         }
         syncAccountScopesAndRefreshMirrors(triggerRefresh: true)
@@ -381,11 +459,11 @@ final class PlayerStore {
 
     // MARK: - Account Scopes, Mirror Refresh & Unified Favorite Sync
 
-    /// 将当前三平台登录状态同步到 LibraryMirrorStore，登录/换号后自动拉取「我喜欢」与个人歌单镜像
+    /// 将当前已启用平台的登录状态同步到 LibraryMirrorStore，未启用音源绝不发同步请求
     func syncAccountScopesAndRefreshMirrors(triggerRefresh: Bool) {
         let neKey: String? = (accounts.netease.loggedIn && accounts.netease.uid > 0) ? "\(accounts.netease.uid)" : nil
-        let qqKey: String? = (accounts.qq.loggedIn && !accounts.qq.uin.isEmpty) ? accounts.qq.uin : nil
-        let kgKey: String? = (accounts.kugou.loggedIn && !accounts.kugou.userid.isEmpty) ? accounts.kugou.userid : nil
+        let qqKey: String? = (sourcePolicy.enableQQMusic && accounts.qq.loggedIn && !accounts.qq.uin.isEmpty) ? accounts.qq.uin : nil
+        let kgKey: String? = (sourcePolicy.enableKugou && accounts.kugou.loggedIn && !accounts.kugou.userid.isEmpty) ? accounts.kugou.userid : nil
 
         let prevNe = mirrorStore.activeScope(for: .netease)?.accountKey
         let prevQq = mirrorStore.activeScope(for: .qq)?.accountKey
@@ -618,7 +696,7 @@ final class PlayerStore {
                 _ = try? await self.fetchArtistProfile(backend: backend, id: id, nameHint: name, forceRefresh: false)
             case .album(let backend, let id, let title, let artist, _):
                 _ = try? await self.fetchAlbumProfile(backend: backend, id: id, titleHint: title, artistHint: artist, forceRefresh: false)
-            case .catalog, .artistAlbumGrid:
+            case .catalog, .artistAlbumGrid, .podcastShow:
                 break
             }
         }
@@ -763,108 +841,155 @@ final class PlayerStore {
         return enriched
     }
 
-    func loadCatalogAndCharts() async {
+    /// 按需单源加载主页书架与榜单：默认仅加载网易云音乐，绝不并发同时加载三大音源浪费流量与功耗
+    func loadCatalogAndCharts(for targetBackend: String? = nil) async {
+        let requested = targetBackend ?? catalogBackend
+        let backend = sourcePolicy.isBackendEnabled(requested) ? requested : "netease"
+        if catalogBackend != backend {
+            catalogBackend = backend
+        }
         isLoadingCatalog = true
         defer { isLoadingCatalog = false }
 
-        var ne: [CatalogShelf] = []
-        var qq: [CatalogShelf] = []
-        async let kgNativeTask = NativeKugouService.shared.fetchHome()
-
-        if bridgeOnline {
-            async let neBridge = try? api.fetchCatalogHome(backend: "netease")
-            async let qqBridge = try? api.fetchCatalogHome(backend: "qq")
-            ne = (await neBridge) ?? []
-            qq = (await qqBridge) ?? []
-        }
-
-        // Bridge 离线或拉取失败时，零等待无缝走手机纯 Swift 原生直连
-        if ne.isEmpty || qq.isEmpty {
-            let existingNe = ne
-            let existingQq = qq
-            async let neNative: [CatalogShelf] = existingNe.isEmpty ? NativeNeteaseService.shared.fetchHome() : existingNe
-            async let qqNative: [CatalogShelf] = existingQq.isEmpty ? NativeQqService.shared.fetchHome() : existingQq
-            ne = await neNative
-            qq = await qqNative
-        }
-        let kg = await kgNativeTask
-
-        // 分平台缓存主页书架（排除官方榜），切换「网易云 / QQ 音乐 / 酷狗」时零等待秒切
-        var neCharts: [CatalogCard] = []
-        var qqCharts: [CatalogCard] = []
-        var kgCharts: [CatalogCard] = []
-        var nePlaylists: [CatalogCard] = []
-        var qqPlaylists: [CatalogCard] = []
-        var kgPlaylists: [CatalogCard] = []
-
-        var neHome: [CatalogShelf] = []
-        var qqHome: [CatalogShelf] = []
-        var kgHome: [CatalogShelf] = []
-
-        for shelf in ne {
-            if shelf.id == "ne-toplists" {
-                neCharts.append(contentsOf: shelf.items ?? [])
-            } else {
-                neHome.append(shelf)
-                if shelf.id == "ne-rec-playlists" {
-                    nePlaylists.append(contentsOf: shelf.items ?? [])
-                }
+        let shelves: [CatalogShelf]
+        switch backend {
+        case "qq":
+            var qqShelves: [CatalogShelf] = []
+            if bridgeOnline {
+                qqShelves = (try? await api.fetchCatalogHome(backend: "qq")) ?? []
             }
-        }
-        for shelf in qq {
-            if shelf.id == "qq-toplists" {
-                qqCharts.append(contentsOf: shelf.items ?? [])
-            } else {
-                qqHome.append(shelf)
-                if shelf.id == "qq-rec-playlists" {
-                    qqPlaylists.append(contentsOf: shelf.items ?? [])
-                }
+            if qqShelves.isEmpty {
+                qqShelves = await NativeQqService.shared.fetchHome()
             }
+            shelves = qqShelves
+        case "kugou":
+            shelves = await NativeKugouService.shared.fetchHome()
+        default:
+            var neShelves: [CatalogShelf] = []
+            if bridgeOnline {
+                neShelves = (try? await api.fetchCatalogHome(backend: "netease")) ?? []
+            }
+            if neShelves.isEmpty {
+                neShelves = await NativeNeteaseService.shared.fetchHome()
+            }
+            shelves = neShelves
         }
-        for shelf in kg {
-            if shelf.id == "kg-toplists" {
-                kgCharts.append(contentsOf: shelf.items ?? [])
+
+        var charts: [CatalogCard] = []
+        var playlists: [CatalogCard] = []
+        var homeOnly: [CatalogShelf] = []
+
+        for shelf in shelves {
+            if shelf.id.hasSuffix("-toplists") {
+                charts.append(contentsOf: shelf.items ?? [])
             } else {
-                kgHome.append(shelf)
-                if shelf.id == "kg-rec-playlists" {
-                    kgPlaylists.append(contentsOf: shelf.items ?? [])
+                homeOnly.append(shelf)
+                if shelf.id == "ne-top-picks" || shelf.id == "ne-hot-playlists" || shelf.id.hasSuffix("-rec-playlists") {
+                    let onlyPlaylists = (shelf.items ?? []).filter { $0.kind.contains("playlist") }
+                    playlists.append(contentsOf: onlyPlaylists)
                 }
             }
         }
 
-        cachedHomeShelvesByBackend["netease"] = neHome
-        cachedHomeShelvesByBackend["qq"] = qqHome
-        cachedHomeShelvesByBackend["kugou"] = kgHome
+        cachedHomeShelvesByBackend[backend] = homeOnly
+        cachedChartsByBackend[backend] = charts
+        cachedRecommendedPlaylistsByBackend[backend] = deduplicateCatalogCards(playlists)
 
-        // 交错汇聚三平台官方榜与精选歌单，让搜索页无需翻到底就能直接看到网易云 / QQ / 酷狗
+        if catalogBackend == backend {
+            self.homeShelves = homeOnly
+        }
+        rebuildEnabledCatalogAggregates()
+    }
+
+    private func deduplicateCatalogCards(_ cards: [CatalogCard]) -> [CatalogCard] {
+        var seen = Set<String>()
+        return cards.filter { seen.insert($0.compositeKey).inserted }
+    }
+
+    private func rebuildEnabledCatalogAggregates() {
+        let backends = sourcePolicy.enabledCatalogBackends
+        let chartBuckets = backends.compactMap { cachedChartsByBackend[$0] }.filter { !$0.isEmpty }
+        let playlistBuckets = backends.compactMap { cachedRecommendedPlaylistsByBackend[$0] }.filter { !$0.isEmpty }
+
         var interleavedCharts: [CatalogCard] = []
-        let maxCharts = max(neCharts.count, max(qqCharts.count, kgCharts.count))
+        let maxCharts = chartBuckets.map(\.count).max() ?? 0
         for i in 0..<maxCharts {
-            if i < neCharts.count { interleavedCharts.append(neCharts[i]) }
-            if i < qqCharts.count { interleavedCharts.append(qqCharts[i]) }
-            if i < kgCharts.count { interleavedCharts.append(kgCharts[i]) }
+            for bucket in chartBuckets where i < bucket.count {
+                interleavedCharts.append(bucket[i])
+            }
         }
 
         var interleavedPlaylists: [CatalogCard] = []
-        let maxPls = max(nePlaylists.count, max(qqPlaylists.count, kgPlaylists.count))
+        let maxPls = playlistBuckets.map(\.count).max() ?? 0
         for i in 0..<maxPls {
-            if i < nePlaylists.count { interleavedPlaylists.append(nePlaylists[i]) }
-            if i < qqPlaylists.count { interleavedPlaylists.append(qqPlaylists[i]) }
-            if i < kgPlaylists.count { interleavedPlaylists.append(kgPlaylists[i]) }
+            for bucket in playlistBuckets where i < bucket.count {
+                interleavedPlaylists.append(bucket[i])
+            }
         }
 
-        self.homeShelves = cachedHomeShelvesByBackend[catalogBackend] ?? neHome
         self.officialCharts = interleavedCharts
-        self.recommendedPlaylists = interleavedPlaylists
+        self.recommendedPlaylists = deduplicateCatalogCards(interleavedPlaylists)
     }
 
     func switchHomeCatalogBackend(_ backend: String) {
-        catalogBackend = backend
-        if let cached = cachedHomeShelvesByBackend[backend], !cached.isEmpty {
+        let resolved = sourcePolicy.isBackendEnabled(backend) ? backend : "netease"
+        catalogBackend = resolved
+        if let cached = cachedHomeShelvesByBackend[resolved], !cached.isEmpty {
             homeShelves = cached
             return
         }
-        Task { await loadCatalogAndCharts() }
+        homeShelves = []
+        Task { await loadCatalogAndCharts(for: resolved) }
+    }
+
+    // MARK: - NetEase Podcast Discovery, Search & Subscription
+
+    func loadPodcastHome(force: Bool = false) async {
+        if !force && !podcastHomeSections.isEmpty { return }
+        isLoadingPodcasts = true
+        defer { isLoadingPodcasts = false }
+        let res = await NativeNeteaseService.shared.fetchPodcastHomeSections()
+        podcastHomeSections = res.sections
+        subscribedPodcasts = res.subscribed
+    }
+
+    func searchPodcasts(query: String) async -> PodcastSearchResult {
+        await NativeNeteaseService.shared.searchPodcasts(query: query)
+    }
+
+    func togglePodcastSubscription(_ show: PodcastShow) async -> Bool {
+        let targetSub = !show.isSubscribed
+        do {
+            let ok = try await NativeNeteaseService.shared.setPodcastSubscribed(radioId: show.id, subscribed: targetSub)
+            if ok {
+                if targetSub {
+                    var copy = show
+                    copy.isSubscribed = true
+                    subscribedPodcasts.removeAll { $0.id == show.id }
+                    subscribedPodcasts.insert(copy, at: 0)
+                    showTransientBanner("已订阅播客「\(show.name)」")
+                } else {
+                    subscribedPodcasts.removeAll { $0.id == show.id }
+                    showTransientBanner("已取消订阅「\(show.name)」")
+                }
+                return targetSub
+            }
+        } catch {
+            showTransientBanner(error.localizedDescription)
+        }
+        return show.isSubscribed
+    }
+
+    func skipForward(seconds: Double = 30) {
+        let live = isCurrentTrackPendingLoad ? pendingResumePositionSec : liveDisplayedTimeSec()
+        let target = min(max(1, durationSec), live + seconds)
+        seek(to: target)
+    }
+
+    func skipBackward(seconds: Double = 15) {
+        let live = isCurrentTrackPendingLoad ? pendingResumePositionSec : liveDisplayedTimeSec()
+        let target = max(0, live - seconds)
+        seek(to: target)
     }
 
     // MARK: - Unified Catalog Search, Detail & Native Account APIs (Bridge Optional)
@@ -894,9 +1019,11 @@ final class PlayerStore {
             return await musicHub.searchCatalog(backend: backend, query: query, storefront: storefront, scope: scope)
         }
         if bridgeOnline {
+            let allowKugou = sourcePolicy.enableKugou
+            let allowApple = sourcePolicy.enableAppleMusicSearch
             async let bridgeTask = try? api.searchCatalog(backend: backend, query: query, storefront: storefront)
-            async let kgTask: CatalogSearchBucket? = (backend == .all) ? NativeKugouService.shared.searchCatalog(query: query, scope: scope) : nil
-            async let appleTask: CatalogSearchBucket? = (backend == .all) ? AppleCatalogService.shared.searchCatalog(query: query, storefront: storefront, scope: scope) : nil
+            async let kgTask: CatalogSearchBucket? = (backend == .all && allowKugou) ? NativeKugouService.shared.searchCatalog(query: query, scope: scope) : nil
+            async let appleTask: CatalogSearchBucket? = (backend == .all && allowApple) ? AppleCatalogService.shared.searchCatalog(query: query, storefront: storefront, scope: scope) : nil
             if var res = await bridgeTask,
                (!res.songs.isEmpty || !res.playlists.isEmpty || !res.albums.isEmpty || !res.artists.isEmpty) {
                 var buckets = res.byPlatform ?? CatalogSearchPlatformBuckets(netease: nil, qq: nil, kugou: nil, itunes: nil)
@@ -1125,6 +1252,187 @@ final class PlayerStore {
         await NativeKugouService.shared.clearSession()
     }
 
+    // MARK: - Multi-Playlist State Snapshot & Restoration
+
+    /// 将当前活动播放列表的曲目、精确播放位置与播放/暂停态安全写入独立快照，切换列表绝不清空旧历史
+    func snapshotActivePlaylistState(
+        immediate: Bool,
+        explicitPlaying: Bool? = nil,
+        explicitPosition: Double? = nil
+    ) {
+        guard let activeId = playlists.activePlaylistId else { return }
+        let rawPos = explicitPosition ?? (isCurrentTrackPendingLoad ? pendingResumePositionSec : audio.livePlaybackTimeSec())
+        let clampedPos = max(0, durationSec > 0 ? min(durationSec, rawPos) : rawPos)
+        playlists.savePlaybackSnapshot(
+            for: activeId,
+            trackKey: currentTrack?.canonicalKey,
+            trackIndex: queueIndex,
+            positionSec: clampedPos,
+            wasPlaying: explicitPlaying ?? isPlaying,
+            isShuffled: isShuffled,
+            repeatMode: repeatMode,
+            playbackRate: playbackRate,
+            immediate: immediate
+        )
+        if immediate {
+            lastPlaylistProgressPersistAt = CACurrentMediaTime()
+        }
+    }
+
+    /// 载入并恢复指定播放列表的独立状态：
+    /// - 先完整保存离开的旧列表进度与播放态（不清空任何历史）
+    /// - 再按目标列表独立保存的曲目、秒数与播放/暂停态准确恢复（若传入 `forcePlay` 则覆盖自动播放与否）
+    func restorePlaylist(
+        _ playlistId: String,
+        forcePlay: Bool? = nil,
+        openFullPlayer: Bool = false
+    ) {
+        guard let target = playlists.playlist(id: playlistId) else { return }
+        let ordered = target.orderedTracks
+        guard !ordered.isEmpty, let resolved = target.resolvedSavedTrack() else {
+            showTransientBanner("「\(target.name)」暂无可播放曲目")
+            return
+        }
+
+        // 若目标列表已经是当前活动列表，仅按需切换播放态
+        if playlists.activePlaylistId == playlistId,
+           currentTrack?.canonicalKey == resolved.track.canonicalKey {
+            if let forcePlay {
+                if forcePlay && !isPlaying {
+                    togglePlayPause()
+                } else if !forcePlay && isPlaying {
+                    togglePlayPause()
+                }
+            }
+            if openFullPlayer {
+                isPlayerExpanded = true
+            }
+            return
+        }
+
+        // 先保存离开的旧列表快照，再切换列表设置
+        snapshotActivePlaylistState(immediate: true)
+
+        let saved = target.playbackState
+        let shouldPlay = forcePlay ?? saved.wasPlaying
+        isShuffled = saved.isShuffled
+        repeatMode = saved.repeatMode
+
+        playTrack(
+            resolved.track,
+            inQueue: ordered,
+            at: resolved.index,
+            openFullPlayer: openFullPlayer,
+            playlistId: target.id,
+            initialPositionSec: saved.positionSec,
+            autoPlay: shouldPlay,
+            playbackRate: saved.playbackRate
+        )
+    }
+
+    /// 在播放列表详情页点击某一曲目：
+    /// - 若点的是本列表已保存断点的同一曲目且未强制从头播，则保留并从该断点秒数续播，绝不误清空进度
+    /// - 若点的是本列表内其他曲目，则从 0:00 开始播放该新曲并更新本列表断点
+    func playTrackInPlaylist(
+        _ playlistId: String,
+        at index: Int,
+        restartFromBeginning: Bool = false,
+        openFullPlayer: Bool = false
+    ) {
+        guard let target = playlists.playlist(id: playlistId) else { return }
+        let ordered = target.orderedTracks
+        guard ordered.indices.contains(index) else { return }
+        let track = ordered[index]
+
+        let saved = target.playbackState
+        let isSavedTrack = !restartFromBeginning
+            && saved.currentTrackKey == track.canonicalKey
+            && saved.positionSec > 1.0
+            && playlists.activePlaylistId != playlistId
+
+        let startPos = isSavedTrack ? saved.positionSec : 0
+        isShuffled = saved.isShuffled
+        repeatMode = saved.repeatMode
+
+        playTrack(
+            track,
+            inQueue: ordered,
+            at: index,
+            openFullPlayer: openFullPlayer,
+            playlistId: target.id,
+            initialPositionSec: startPos,
+            autoPlay: true,
+            playbackRate: saved.playbackRate
+        )
+    }
+
+    func playPlaylistFromBeginning(
+        _ playlistId: String,
+        shuffled: Bool = false,
+        openFullPlayer: Bool = false
+    ) {
+        guard let target = playlists.playlist(id: playlistId) else { return }
+        let ordered = target.orderedTracks
+        guard !ordered.isEmpty else { return }
+        let startIndex = shuffled ? Int.random(in: 0..<ordered.count) : 0
+        isShuffled = shuffled
+        repeatMode = target.playbackState.repeatMode
+        playTrack(
+            ordered[startIndex],
+            inQueue: ordered,
+            at: startIndex,
+            openFullPlayer: openFullPlayer,
+            playlistId: target.id,
+            initialPositionSec: 0,
+            autoPlay: true,
+            playbackRate: target.playbackState.playbackRate
+        )
+    }
+
+    /// 当用户在详情页编辑/重排/删除当前活动播放列表中的曲目时，同步刷新内存队列并保持当前播放索引精确对齐
+    func syncQueueIfActivePlaylistChanged(_ playlistId: String) {
+        guard playlists.activePlaylistId == playlistId,
+              let pl = playlists.playlist(id: playlistId) else { return }
+        let ordered = pl.orderedTracks
+        self.queue = ordered
+        self.isPlayingAppQueue = ordered.count > 1
+        if let curKey = currentTrack?.canonicalKey,
+           let newIdx = ordered.firstIndex(where: { $0.canonicalKey == curKey }) {
+            self.queueIndex = newIdx
+        } else if ordered.isEmpty {
+            self.queueIndex = 0
+        } else {
+            self.queueIndex = min(self.queueIndex, ordered.count - 1)
+        }
+    }
+
+    func setPlaybackRate(_ rate: Float) {
+        let clamped = max(0.5, min(2.5, rate.isFinite ? rate : 1.0))
+        playbackRate = clamped
+        audio.setPlaybackRate(clamped)
+        let livePos = isCurrentTrackPendingLoad ? pendingResumePositionSec : audio.livePlaybackTimeSec()
+        reconcileProgressAnchor(
+            reportedPos: livePos,
+            durationSec: durationSec,
+            isAdvancing: audio.isClockAdvancing,
+            discontinuity: true
+        )
+        snapshotActivePlaylistState(immediate: true)
+        syncNowPlayingMetadata()
+    }
+
+    // MARK: - Batch Download Helpers
+
+    func enqueueBatchDownload(_ tracks: [TrackItem], sourceGroupTitle: String? = nil) {
+        let res = downloads.enqueueBatch(tracks, sourceGroupTitle: sourceGroupTitle)
+        if res.enqueued > 0 {
+            let suffix = res.skippedExisting > 0 ? "（跳过已下载/排队 \(res.skippedExisting) 项）" : ""
+            showTransientBanner("已加入下载队列：\(res.enqueued) 项\(suffix)")
+        } else if res.skippedExisting > 0 {
+            showTransientBanner("所选内容均已在本地或下载队列中")
+        }
+    }
+
     // MARK: - Track Playback Entrypoints
 
     func appendToQueue(_ tracks: [TrackItem]) {
@@ -1132,7 +1440,21 @@ final class PlayerStore {
         isPlayingAppQueue = queue.count > 1
     }
 
-    func playTrack(_ track: TrackItem, inQueue list: [TrackItem]? = nil, at index: Int? = nil, openFullPlayer: Bool = false) {
+    func playTrack(
+        _ track: TrackItem,
+        inQueue list: [TrackItem]? = nil,
+        at index: Int? = nil,
+        openFullPlayer: Bool = false,
+        playlistId: String? = nil,
+        initialPositionSec: Double = 0,
+        autoPlay: Bool = true,
+        playbackRate overrideRate: Float? = nil
+    ) {
+        // 切换播放上下文前，先无损落盘即将离开的活动播放列表的精确位置与播放状态
+        if let outgoingId = playlists.activePlaylistId, outgoingId != playlistId {
+            snapshotActivePlaylistState(immediate: true)
+        }
+
         activePlayResolutionTask?.cancel()
         activePlayResolutionTask = nil
         playbackSessionId &+= 1
@@ -1145,6 +1467,8 @@ final class PlayerStore {
         isSwitchingTrack = true
         isUserScrubbing = false
         stage.setScrubbing(false)
+
+        playlists.setActivePlaylistId(playlistId, immediatePersist: true)
 
         if let list, !list.isEmpty {
             self.queue = list
@@ -1161,12 +1485,23 @@ final class PlayerStore {
         }
         isPlayingAppQueue = (self.queue.count > 1)
 
+        let targetRate: Float = overrideRate
+            ?? playlistId.flatMap { playlists.playlist(id: $0)?.playbackState.playbackRate }
+            ?? 1.0
+        let clampedRate = max(0.5, min(2.5, targetRate.isFinite ? targetRate : 1.0))
+        playbackRate = clampedRate
+        audio.setPlaybackRate(clampedRate)
+
+        let resolvedDur = max(1, track.durationSec)
+        let clampedStart = max(0, min(resolvedDur, initialPositionSec.isFinite ? initialPositionSec : 0))
+
         isCurrentTrackPendingLoad = false
+        pendingResumePositionSec = clampedStart
         currentTrack = track
-        currentTimeSec = 0
-        durationSec = max(1, track.durationSec)
-        reconcileProgressAnchor(reportedPos: 0, durationSec: durationSec, isAdvancing: false, discontinuity: true)
-        isPlaying = true
+        currentTimeSec = clampedStart
+        durationSec = resolvedDur
+        reconcileProgressAnchor(reportedPos: clampedStart, durationSec: durationSec, isAdvancing: false, discontinuity: true)
+        isPlaying = autoPlay
         stageErrorCode = nil
         currentArtworkImage = nil
         currentCoverDataUrl = nil
@@ -1174,7 +1509,10 @@ final class PlayerStore {
         currentTranslationLrc = nil
         lyricSourceLabel = ""
         playbackErrorText = nil
-        library.recordRecent(track)
+
+        if autoPlay {
+            library.recordRecent(track)
+        }
 
         if openFullPlayer {
             isPlayerExpanded = true
@@ -1193,6 +1531,14 @@ final class PlayerStore {
             audio.suspendSystemPollingDuringSwitch()
         }
 
+        // 若目标为暂停态恢复（如切回之前停在 15:40 的列表 B）：精准停留在断点暂停态，绝不自动出声，点播放时无缝从断点起播
+        if !autoPlay {
+            prepareRestoredTrackWithoutAutoplay(track, resumePositionSec: clampedStart)
+            snapshotActivePlaylistState(immediate: true, explicitPlaying: false, explicitPosition: clampedStart)
+            isSwitchingTrack = false
+            return
+        }
+
         // 1. 立即清空上一首歌词并占位新曲目（遵守 Codex 协议）
         pushTrackToStage(track: track, format: .ttml, content: "", translation: nil, coverDataUrl: nil)
 
@@ -1200,6 +1546,39 @@ final class PlayerStore {
         loadArtworkAndPalette(for: track)
 
         // 3. 依据音源类型起播
+        // Priority 0（真离线优先）：命中已下载缓存或本地导入音频文件时直接零流量秒开起播，飞行模式完全可用
+        if let offlineURL = downloads.localFileURL(for: track) {
+            let ext = offlineURL.pathExtension.uppercased()
+            let qualityLabel = downloads.record(for: track)?.qualityLabel
+                ?? track.downloadedQuality
+                ?? (ext.isEmpty ? "本地音频" : ext)
+            qualityBadge = track.isLocalAudioFile ? "本地 · \(qualityLabel)" : "离线 · \(qualityLabel)"
+
+            if let inline = track.inlineLyricContent, !inline.isEmpty {
+                let fmt = track.inlineLyricFormat ?? .lrc
+                lyricStatusText = "离线内嵌歌词"
+                lyricSourceLabel = "本地"
+                currentLyricFormat = fmt
+                currentLyricContent = inline
+                currentTranslationLrc = track.inlineTranslationLrc
+                pushTrackToStage(track: track, format: fmt, content: inline, translation: track.inlineTranslationLrc, coverDataUrl: currentCoverDataUrl)
+            } else {
+                fetchLyricsForTrack(track, force: false)
+            }
+
+            audio.loadStream(
+                url: offlineURL,
+                fallbackDurationSec: track.durationSec > 0 ? track.durationSec : 210,
+                autoPlay: true,
+                initialSeekSec: clampedStart,
+                playbackRate: clampedRate,
+                overrideMIMEType: NativeMusicHub.mimeType(for: offlineURL.pathExtension)
+            )
+            snapshotActivePlaylistState(immediate: true, explicitPlaying: true, explicitPosition: clampedStart)
+            isSwitchingTrack = false
+            return
+        }
+
         if track.backend == "local", let content = track.inlineLyricContent {
             let fmt = track.inlineLyricFormat ?? .ttml
             qualityBadge = "TTML 演示"
@@ -1209,10 +1588,18 @@ final class PlayerStore {
             currentLyricContent = content
             currentTranslationLrc = track.inlineTranslationLrc
             pushTrackToStage(track: track, format: fmt, content: content, translation: track.inlineTranslationLrc, coverDataUrl: currentCoverDataUrl)
-            audio.loadDemoTrack(durationSec: track.durationSec > 0 ? track.durationSec : 36, autoPlay: true)
+            audio.loadDemoTrack(
+                durationSec: track.durationSec > 0 ? track.durationSec : 36,
+                autoPlay: true,
+                initialSeekSec: clampedStart,
+                playbackRate: clampedRate
+            )
+            snapshotActivePlaylistState(immediate: true, explicitPlaying: true, explicitPosition: clampedStart)
             isSwitchingTrack = false
             return
         }
+
+        snapshotActivePlaylistState(immediate: true, explicitPlaying: true, explicitPosition: clampedStart)
 
         // 在线曲目：并发拉取多源逐字歌词 v5 + 原生起播 / 无损流解析
         qualityBadge = isAppleMusicTrack ? "Apple Music 连接中..." : "解析中..."
@@ -1317,6 +1704,8 @@ final class PlayerStore {
                     url: url,
                     fallbackDurationSec: track.durationSec > 0 ? track.durationSec : 210,
                     autoPlay: true,
+                    initialSeekSec: clampedStart,
+                    playbackRate: clampedRate,
                     overrideMIMEType: mime
                 )
                 return
@@ -1324,14 +1713,16 @@ final class PlayerStore {
 
             guard !Task.isCancelled else { return }
 
-            // 手机纯 Swift 原生直连解析无损/高品 CDN 音频流（自带 Referer/Cookie 与精准 MIME 覆盖）
+            // 手机纯 Swift 原生直连解析无损/高品 CDN 音频流（自带 Referer/Cookie 与精准 MIME 覆盖，遵循已启用音源策略；播客不做跨平台歌曲匹配）
             let kgQuality = self.kugouQuality
+            let enabledBackends = self.sourcePolicy.enabledPlaybackBackends
             if let direct = await hub.resolveTrackStream(
                 track: track,
                 neteaseQuality: neQuality,
                 qqQuality: qqQuality,
                 kugouQuality: kgQuality,
-                allowFallback: true
+                allowFallback: !track.isPodcastEpisode,
+                enabledBackends: enabledBackends
             ) {
                 guard !Task.isCancelled, sessionId == self.playbackSessionId, currentTrack?.canonicalKey == track.canonicalKey else { return }
                 if direct.fallbackUsed { recoveryStep = .crossPlatform }
@@ -1346,6 +1737,8 @@ final class PlayerStore {
                     url: direct.url,
                     fallbackDurationSec: track.durationSec > 0 ? track.durationSec : 210,
                     autoPlay: true,
+                    initialSeekSec: clampedStart,
+                    playbackRate: clampedRate,
                     httpHeaders: direct.headers,
                     overrideMIMEType: direct.mimeType
                 )
@@ -1355,10 +1748,21 @@ final class PlayerStore {
             guard sessionId == self.playbackSessionId, currentTrack?.canonicalKey == track.canonicalKey else { return }
             if let preview = track.previewUrl, let previewURL = URL(string: preview) {
                 qualityBadge = "试听预览"
-                audio.loadStream(url: previewURL, fallbackDurationSec: 30, autoPlay: true)
+                audio.loadStream(
+                    url: previewURL,
+                    fallbackDurationSec: 30,
+                    autoPlay: true,
+                    initialSeekSec: clampedStart,
+                    playbackRate: clampedRate
+                )
             } else {
                 qualityBadge = "演示时钟"
-                audio.loadDemoTrack(durationSec: track.durationSec > 0 ? track.durationSec : 210, autoPlay: true)
+                audio.loadDemoTrack(
+                    durationSec: track.durationSec > 0 ? track.durationSec : 210,
+                    autoPlay: true,
+                    initialSeekSec: clampedStart,
+                    playbackRate: clampedRate
+                )
                 let fallbackBanner: String
                 if isAppleMusicTrack {
                     fallbackBanner = "Apple Music 未能起播该曲目，请检查系统媒体库权限与账号地区"
@@ -1396,12 +1800,15 @@ final class PlayerStore {
         return nil
     }
 
-    /// 冷启动恢复最近一次播放的歌曲（静默暂停态，不抢占音频焦点；加载封面与歌词以便随时展开或点击续播）
-    private func prepareRestoredTrackWithoutAutoplay(_ track: TrackItem) {
+    /// 冷启动或恢复暂停态播放列表（静默暂停态，不抢占音频焦点；精确停留在 `resumePositionSec`，点播放无缝从断点续播）
+    private func prepareRestoredTrackWithoutAutoplay(_ track: TrackItem, resumePositionSec: Double = 0) {
+        let resolvedDur = max(1, track.durationSec)
+        let clampedPos = max(0, min(resolvedDur, resumePositionSec.isFinite ? resumePositionSec : 0))
         currentTrack = track
-        durationSec = max(1, track.durationSec)
-        currentTimeSec = 0
-        reconcileProgressAnchor(reportedPos: 0, durationSec: durationSec, isAdvancing: false, discontinuity: true)
+        durationSec = resolvedDur
+        currentTimeSec = clampedPos
+        pendingResumePositionSec = clampedPos
+        reconcileProgressAnchor(reportedPos: clampedPos, durationSec: durationSec, isAdvancing: false, discontinuity: true)
         isPlaying = false
         isCurrentTrackPendingLoad = true
         playbackErrorText = nil
@@ -1415,7 +1822,12 @@ final class PlayerStore {
             currentLyricFormat = fmt
             currentLyricContent = content
             currentTranslationLrc = track.inlineTranslationLrc
-            audio.loadDemoTrack(durationSec: track.durationSec > 0 ? track.durationSec : 36, autoPlay: false)
+            audio.loadDemoTrack(
+                durationSec: track.durationSec > 0 ? track.durationSec : 36,
+                autoPlay: false,
+                initialSeekSec: clampedPos,
+                playbackRate: playbackRate
+            )
             isCurrentTrackPendingLoad = false
             pushTrackToStage(
                 track: track,
@@ -1424,21 +1836,26 @@ final class PlayerStore {
                 translation: track.inlineTranslationLrc,
                 coverDataUrl: currentCoverDataUrl
             )
-            sendClockSnapshotToStage(discontinuity: true)
+            sendClockSnapshotToStage(discontinuity: true, explicitPos: clampedPos, explicitAdvancing: false)
             return
         }
 
-        lyricStatusText = "点击播放继续聆听"
+        lyricStatusText = clampedPos > 1 ? "已暂停于 \(Self.formatClockTime(clampedPos))，点击继续" : "点击播放继续聆听"
         lyricSourceLabel = ""
         currentLyricContent = ""
         currentTranslationLrc = nil
         pushTrackToStage(track: track, format: .ttml, content: "", translation: nil, coverDataUrl: nil)
-        sendClockSnapshotToStage(discontinuity: true)
+        sendClockSnapshotToStage(discontinuity: true, explicitPos: clampedPos, explicitAdvancing: false)
         fetchLyricsForTrack(track, force: false)
     }
 
     func fetchLyricsForTrack(_ track: TrackItem, force: Bool) {
         activeLyricTask?.cancel()
+        if track.isPodcastEpisode {
+            lyricStatusText = "播客单集 · 可查看节目简介"
+            lyricSourceLabel = "播客"
+            return
+        }
         let mode = lyricEngineMode
         let useNativeDirectly = (mode == .nativeFirst) || (mode == .auto && !bridgeOnline)
         lyricStatusText = useNativeDirectly ? "原生直连匹配歌词中..." : "匹配逐字歌词中..."
@@ -1446,6 +1863,7 @@ final class PlayerStore {
         let pref = lyricSourcePref(for: track)
         let sf = bridgeSettings.storefront
         let backfill = bridgeSettings.autoBackfillTranslation
+        let lyricProviders = sourcePolicy.allowedLyricPlatformProviders
 
         activeLyricTask = Task {
             var resolved: AutoLyricsResponse?
@@ -1458,7 +1876,8 @@ final class PlayerStore {
                     storefront: sf,
                     autoBackfillTranslation: backfill,
                     deferTranslationBackfill: true,
-                    force: force
+                    force: force,
+                    lyricProviders: lyricProviders
                 )
             } else {
                 do {
@@ -1491,7 +1910,8 @@ final class PlayerStore {
                         storefront: sf,
                         autoBackfillTranslation: backfill,
                         deferTranslationBackfill: true,
-                        force: force
+                        force: force,
+                        lyricProviders: lyricProviders
                     )
                     if nativeRes.found || resolved == nil {
                         resolved = nativeRes
@@ -1600,7 +2020,16 @@ final class PlayerStore {
         }
         if isCurrentTrackPendingLoad {
             let activeQueue = queue.isEmpty ? library.recent : queue
-            playTrack(track, inQueue: activeQueue, at: queueIndex, openFullPlayer: false)
+            playTrack(
+                track,
+                inQueue: activeQueue,
+                at: queueIndex,
+                openFullPlayer: false,
+                playlistId: playlists.activePlaylistId,
+                initialPositionSec: pendingResumePositionSec,
+                autoPlay: true,
+                playbackRate: playbackRate
+            )
             return
         }
         if isPlaying {
@@ -1610,20 +2039,36 @@ final class PlayerStore {
             isPlaying = true
             audio.play()
         }
+        snapshotActivePlaylistState(immediate: true)
         syncNowPlayingMetadata()
     }
 
     func seek(to seconds: Double, autoPlayIfPaused: Bool = false) {
+        let clamped = max(0, min(durationSec > 0 ? durationSec : seconds, seconds))
         if isCurrentTrackPendingLoad, let track = currentTrack {
+            pendingResumePositionSec = clamped
+            currentTimeSec = clamped
+            reconcileProgressAnchor(reportedPos: clamped, durationSec: durationSec, isAdvancing: false, discontinuity: true)
+            sendClockSnapshotToStage(discontinuity: true, explicitPos: clamped, explicitAdvancing: false)
+            snapshotActivePlaylistState(immediate: true, explicitPlaying: false, explicitPosition: clamped)
             let activeQueue = queue.isEmpty ? library.recent : queue
             if autoPlayIfPaused {
-                playTrack(track, inQueue: activeQueue, at: queueIndex, openFullPlayer: false)
+                playTrack(
+                    track,
+                    inQueue: activeQueue,
+                    at: queueIndex,
+                    openFullPlayer: false,
+                    playlistId: playlists.activePlaylistId,
+                    initialPositionSec: clamped,
+                    autoPlay: true,
+                    playbackRate: playbackRate
+                )
             }
             return
         }
-        let clamped = max(0, min(durationSec > 0 ? durationSec : seconds, seconds))
         currentTimeSec = clamped
         reconcileProgressAnchor(reportedPos: clamped, durationSec: durationSec, isAdvancing: false, discontinuity: true)
+        snapshotActivePlaylistState(immediate: true, explicitPosition: clamped)
         let now = CACurrentMediaTime()
         lastSystemSnapshotAt = now
         // 对齐原版 Apple Music lastTapDate 1.0 秒防回跳守卫（0x97d4f8）：提交 seek 后 1.0s 内屏蔽滞后的旧进度快照
@@ -1643,6 +2088,7 @@ final class PlayerStore {
                 self.isPlaying = true
                 self.audio.play()
             }
+            self.snapshotActivePlaylistState(immediate: true, explicitPosition: confirmed)
             self.syncNowPlayingMetadata()
         }
     }
@@ -1719,7 +2165,16 @@ final class PlayerStore {
         } else {
             queueIndex = (queueIndex + 1) % queue.count
         }
-        playTrack(queue[queueIndex], inQueue: queue, at: queueIndex, openFullPlayer: false)
+        playTrack(
+            queue[queueIndex],
+            inQueue: queue,
+            at: queueIndex,
+            openFullPlayer: false,
+            playlistId: playlists.activePlaylistId,
+            initialPositionSec: 0,
+            autoPlay: true,
+            playbackRate: playbackRate
+        )
     }
 
     func previousTrack() {
@@ -1733,7 +2188,16 @@ final class PlayerStore {
         }
         guard !queue.isEmpty else { return }
         queueIndex = (queueIndex - 1 + queue.count) % queue.count
-        playTrack(queue[queueIndex], inQueue: queue, at: queueIndex, openFullPlayer: false)
+        playTrack(
+            queue[queueIndex],
+            inQueue: queue,
+            at: queueIndex,
+            openFullPlayer: false,
+            playlistId: playlists.activePlaylistId,
+            initialPositionSec: 0,
+            autoPlay: true,
+            playbackRate: playbackRate
+        )
     }
 
     func beginVolumeDrag() {
@@ -1797,12 +2261,18 @@ final class PlayerStore {
         if audio.mode == .systemAppleMusic {
             audio.setSystemAppleMusicShuffle(isShuffled)
         }
+        if let aid = playlists.activePlaylistId {
+            playlists.updatePlaybackPreferences(for: aid, isShuffled: isShuffled)
+        }
     }
 
     func cycleRepeatMode() {
         repeatMode = repeatMode.next
         if audio.mode == .systemAppleMusic {
             audio.setSystemAppleMusicRepeat(repeatMode)
+        }
+        if let aid = playlists.activePlaylistId {
+            playlists.updatePlaybackPreferences(for: aid, repeatMode: repeatMode)
         }
     }
 
@@ -1965,7 +2435,10 @@ final class PlayerStore {
             probeExternalAppleMusicIfNeeded()
         } else {
             refreshSystemPollingProfile()
-            // 退后台前触发收藏镜像后台队列落盘，避免刚确认的收藏尚未写盘就被系统挂起
+            // 退后台前立即落盘当前播放列表断点、下载索引与收藏镜像，避免被系统挂起丢失状态
+            snapshotActivePlaylistState(immediate: true)
+            playlists.flushPendingWrites()
+            downloads.flushPendingWrites()
             flushMirrorsInBackground()
         }
     }
@@ -2347,6 +2820,7 @@ final class PlayerStore {
             reportedPos: reportedPos,
             durationSec: newDuration,
             isAdvancing: isAdvancing,
+            playbackRate: Double(playbackRate),
             hostNow: CACurrentMediaTime(),
             discontinuity: discontinuity
         )
@@ -2419,7 +2893,8 @@ final class PlayerStore {
                             track: track, neteaseQuality: self.bridgeSettings.neteaseQuality,
                             qqQuality: self.bridgeSettings.qqQuality,
                             kugouQuality: self.kugouQuality == .flac ? .mp3_320 : .mp3_128,
-                            allowFallback: false
+                            allowFallback: false,
+                            enabledBackends: self.sourcePolicy.enabledPlaybackBackends
                         )
                     }
                     guard !Task.isCancelled, self.playbackSessionId == failedSession else { return }
@@ -2427,7 +2902,8 @@ final class PlayerStore {
                         self.recoveryStep = .crossPlatform
                         stream = await self.musicHub.resolveTrackStream(
                             track: track, neteaseQuality: self.bridgeSettings.neteaseQuality,
-                            qqQuality: self.bridgeSettings.qqQuality, skipOriginal: true
+                            qqQuality: self.bridgeSettings.qqQuality, skipOriginal: true,
+                            enabledBackends: self.sourcePolicy.enabledPlaybackBackends
                         )
                     }
                     guard !Task.isCancelled, self.playbackSessionId == failedSession,
@@ -2488,6 +2964,10 @@ final class PlayerStore {
             }
 
             let now = CACurrentMediaTime()
+            if self.playlists.activePlaylistId != nil && now - self.lastPlaylistProgressPersistAt >= 2.0 {
+                self.lastPlaylistProgressPersistAt = now
+                self.snapshotActivePlaylistState(immediate: false, explicitPlaying: playing, explicitPosition: pos)
+            }
             // 仅当歌词舞台可见且用户未在拖动进度条时才做周期校准（Metal 进程内同步零开销，0.5s 校准彻底杜绝微漂移）
             let calInterval: Double = (self.stage.backend == .metal) ? 0.50 : 1.20
             if !self.lastStageVisualPaused && !self.isUserScrubbing && self.audio.isClockAdvancing && now - self.lastCalibrationSentAt >= calInterval {
@@ -2515,6 +2995,7 @@ final class PlayerStore {
                     isAdvancing: false,
                     discontinuity: true
                 )
+                self.snapshotActivePlaylistState(immediate: true, explicitPlaying: false, explicitPosition: self.durationSec)
                 self.sendClockSnapshotToStage(discontinuity: false)
             }
         }
@@ -3022,6 +3503,13 @@ final class PlayerStore {
            let kgQ = KugouQuality(rawValue: rawKgQ) {
             kugouQuality = kgQ
         }
+        if let policyData = defaults.data(forKey: sourcePolicyKey),
+           let decodedPolicy = try? JSONDecoder().decode(AudioSourcePolicy.self, from: policyData) {
+            sourcePolicy = decodedPolicy
+        }
+        if !sourcePolicy.isBackendEnabled(catalogBackend) {
+            catalogBackend = "netease"
+        }
         if let mgData = defaults.data(forKey: manualGlowKey),
            let decoded = try? JSONDecoder().decode([String: [ManualGlowMark]].self, from: mgData) {
             // 自动迁移并规范化旧版未去汉字间空格的 text: 键
@@ -3069,6 +3557,11 @@ final class PlayerStore {
         if let data = try? JSONEncoder().encode(engineConfig) {
             defaults.set(data, forKey: configKey)
         }
+    }
+
+    private static func formatClockTime(_ sec: Double) -> String {
+        let clamped = max(0, Int(sec.isFinite ? sec.rounded(.down) : 0))
+        return String(format: "%d:%02d", clamped / 60, clamped % 60)
     }
 
     private func persistManualGlowBackup() {

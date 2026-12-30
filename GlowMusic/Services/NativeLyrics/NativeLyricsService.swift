@@ -126,7 +126,8 @@ actor NativeLyricsService {
         storefront: StorefrontCode,
         autoBackfillTranslation: Bool,
         deferTranslationBackfill: Bool = false,
-        force: Bool = false
+        force: Bool = false,
+        lyricProviders: [String] = ["qq", "kugou", "netease"]
     ) async -> AutoLyricsResponse {
         let trackIdParam: String
         if track.backend == "netease" {
@@ -147,7 +148,8 @@ actor NativeLyricsService {
             qqSongId: track.qqSongId ?? "",
             autoBackfillTranslation: autoBackfillTranslation,
             deferTranslationBackfill: deferTranslationBackfill,
-            force: force
+            force: force,
+            lyricProviders: lyricProviders
         )
     }
 
@@ -162,7 +164,8 @@ actor NativeLyricsService {
         qqSongId: String = "",
         autoBackfillTranslation: Bool = true,
         deferTranslationBackfill: Bool = false,
-        force: Bool = false
+        force: Bool = false,
+        lyricProviders: [String] = ["qq", "kugou", "netease"]
     ) async -> AutoLyricsResponse {
         let norm = NativeLyricsMatcher.normalizeTrackQuery(title: title, artist: artist, album: album)
         guard !norm.title.isEmpty else {
@@ -245,11 +248,12 @@ actor NativeLyricsService {
             // - 分支 A：iTunes 跨区归一化 + 3 大精校 TTML 梯队（LunaBeat / am-lyrics / AMLL DB 内部并发）
             // - 分支 B：国内高命中多源直连（QQ / 酷狗 / 网易云 0ms 立即并发起飞，不等 GitHub/iTunes）
             // 策略：TTML 精校优先；若分支 B 先拿到高质量逐字词，给分支 A 最多 0.65s 宽限窗口（缓存 TTML 毫秒级胜出，被墙/慢源绝不拖慢出词）
+            let activeProviders = lyricProviders.isEmpty ? ["netease"] : lyricProviders
             let ttmlBranch = Task<TtmlBranchResult, Never> {
                 await self.runItunesAndTtmlBranch(songQuery: songQuery, sf: sf, pref: pref)
             }
             let platformBranch = Task<ParallelPlatformBatch, Never> {
-                await self.fetchPlatformsInParallel(providers: ["qq", "kugou", "netease"], song: songQuery)
+                await self.fetchPlatformsInParallel(providers: activeProviders, song: songQuery)
             }
 
             let (fastBatch, ttmlOutcome): (ParallelPlatformBatch, TtmlBranchResult?) = await withTaskCancellationHandler {
@@ -288,10 +292,10 @@ actor NativeLyricsService {
             }
             localizedQuery = ttmlOutcome?.localizedQuery
 
-            // 若分支 B 未拿到高质量逐字，但 iTunes 给出汉化译名（如美区英文歌名 -> 国区中文原名），立刻并发补查 QQ/酷狗/网易云
+            // 若分支 B 未拿到高质量逐字，但 iTunes 给出汉化译名（如美区英文歌名 -> 国区中文原名），立刻并发补查已启用词源
             let bestIsRichNow = bestHit.map { NativeLyricsMatcher.isRichWordHit($0.parsed) } ?? false
             if result == nil, !bestIsRichNow, let lq = localizedQuery, !Task.isCancelled {
-                let locBatch = await fetchPlatformsInParallel(providers: ["qq", "kugou", "netease"], song: lq)
+                let locBatch = await fetchPlatformsInParallel(providers: activeProviders, song: lq)
                 if locBatch.sawInstrumental { sawInstrumental = true }
                 if harvestedNeteaseTranslation.isEmpty && !locBatch.neteaseTranslation.isEmpty {
                     harvestedNeteaseTranslation = locBatch.neteaseTranslation

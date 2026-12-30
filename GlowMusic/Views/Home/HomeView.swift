@@ -9,6 +9,20 @@ struct HomeView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var navPath = NavigationPath()
+    @State private var showSettingsSheet = false
+    @State private var contentMode: HomeContentMode = .music
+    @State private var addToPlaylistTracks: [TrackItem]? = nil
+
+    private enum HomeContentMode: String, CaseIterable, Identifiable {
+        case music, podcast
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .music: return "音乐"
+            case .podcast: return "播客"
+            }
+        }
+    }
 
     private var isRegularWidth: Bool {
         horizontalSizeClass == .regular && verticalSizeClass == .regular
@@ -29,11 +43,29 @@ struct HomeView: View {
         NavigationStack(path: $navPath) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    if !library.recent.isEmpty {
-                        recentPlaysSection
+                    // 音乐 / 播客轻量化顶部切换
+                    HStack(spacing: 10) {
+                        ForEach(HomeContentMode.allCases) { mode in
+                            GlassFilterChip(title: mode.label, isSelected: contentMode == mode) {
+                                contentMode = mode
+                                if mode == .podcast {
+                                    Task { await player.loadPodcastHome() }
+                                }
+                            }
+                        }
+                        Spacer()
                     }
+                    .padding(.horizontal, horizontalPad)
 
-                    curatedCatalogSection
+                    if contentMode == .music {
+                        if !library.recent.isEmpty {
+                            recentPlaysSection
+                        }
+
+                        curatedCatalogSection
+                    } else {
+                        podcastDiscoverySection
+                    }
                 }
                 .padding(.top, 10)
                 .padding(.bottom, 130)
@@ -49,6 +81,27 @@ struct HomeView: View {
                         .fixedSize()
                 }
                 .sharedBackgroundVisibility(.hidden)
+
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showSettingsSheet = true
+                    } label: {
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                    }
+                    .accessibilityLabel("播放器设置")
+                }
+            }
+            .sheet(isPresented: $showSettingsSheet) {
+                SettingsSheetView()
+            }
+            .sheet(isPresented: Binding(
+                get: { addToPlaylistTracks != nil },
+                set: { if !$0 { addToPlaylistTracks = nil } }
+            )) {
+                if let items = addToPlaylistTracks {
+                    AddToPlaylistSheet(tracks: items, suggestedKind: contentMode == .podcast ? .podcast : .music)
+                }
             }
             .navigationDestinationForArtistSongs()
             .navigationDestination(for: CatalogCard.self) { card in
@@ -58,7 +111,11 @@ struct HomeView: View {
                 CatalogRouteDestinationView(target: target)
             }
             .refreshable {
-                await player.bootstrap()
+                if contentMode == .podcast {
+                    await player.loadPodcastHome(force: true)
+                } else {
+                    await player.bootstrap()
+                }
             }
         }
         .onChange(of: player.pendingRouteTarget, initial: true) { _, target in
@@ -126,22 +183,24 @@ struct HomeView: View {
                     .font(.title3.bold())
                     .padding(.horizontal, horizontalPad)
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        GlassFilterChip(title: "网易云", isSelected: player.catalogBackend == "netease") {
-                            player.switchHomeCatalogBackend("netease")
+                let enabledBackends = player.sourcePolicy.enabledCatalogBackends
+                if enabledBackends.count > 1 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(enabledBackends, id: \.self) { backend in
+                                GlassFilterChip(
+                                    title: homeBackendLabel(backend),
+                                    isSelected: player.catalogBackend == backend
+                                ) {
+                                    player.switchHomeCatalogBackend(backend)
+                                }
+                            }
                         }
-                        GlassFilterChip(title: "QQ 音乐", isSelected: player.catalogBackend == "qq") {
-                            player.switchHomeCatalogBackend("qq")
-                        }
-                        GlassFilterChip(title: "酷狗", isSelected: player.catalogBackend == "kugou") {
-                            player.switchHomeCatalogBackend("kugou")
-                        }
+                        .padding(.horizontal, horizontalPad)
+                        .padding(.vertical, 2)
                     }
-                    .padding(.horizontal, horizontalPad)
-                    .padding(.vertical, 2)
+                    .scrollClipDisabled()
                 }
-                .scrollClipDisabled()
             }
 
             if player.isLoadingCatalog && player.homeShelves.isEmpty {
@@ -236,6 +295,94 @@ struct HomeView: View {
         }
     }
 
+    // MARK: - 网易云播客发现（精选推荐 / 热门榜 / 我的订阅）
+
+    @ViewBuilder
+    private var podcastDiscoverySection: some View {
+        let cardSide: CGFloat = isRegularWidth ? 176 : 148
+        if player.isLoadingPodcasts && player.podcastHomeSections.isEmpty {
+            HStack {
+                Spacer()
+                ProgressView("正在加载网易云播客...")
+                Spacer()
+            }
+            .padding(.vertical, 36)
+        } else if player.podcastHomeSections.isEmpty {
+            VStack(spacing: 12) {
+                Text("暂未加载到播客推荐，请检查网络后重试")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                GlassCapsuleActionButton(title: "重新加载", systemImage: "arrow.clockwise") {
+                    Task { await player.loadPodcastHome(force: true) }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 28)
+        } else {
+            ForEach(player.podcastHomeSections) { section in
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(section.title)
+                            .font(.headline)
+                        if let sub = section.subtitle, !sub.isEmpty {
+                            Text(sub)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.horizontal, horizontalPad)
+
+                    if !section.shows.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: isRegularWidth ? 18 : 14) {
+                                ForEach(section.shows) { show in
+                                    NavigationLink(value: CatalogRouteTarget.podcastShow(show)) {
+                                        VStack(alignment: .leading, spacing: 7) {
+                                            ArtworkImageView(
+                                                urlString: show.coverUrl,
+                                                cornerRadius: 12,
+                                                bridgeBaseURL: player.bridgeBaseURL
+                                            )
+                                            .frame(width: cardSide, height: cardSide)
+                                            Text(show.name)
+                                                .font(.subheadline.weight(.medium))
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(1)
+                                            Text(show.hostName)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                        .frame(width: cardSide, alignment: .leading)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .hoverEffect(.lift)
+                                }
+                            }
+                            .padding(.horizontal, horizontalPad)
+                        }
+                    } else if !section.episodes.isEmpty {
+                        VStack(spacing: 4) {
+                            ForEach(Array(section.episodes.prefix(8).enumerated()), id: \.element.id) { idx, ep in
+                                homeTrackRow(track: ep, queue: section.episodes, index: idx)
+                                    .padding(.horizontal, horizontalPad)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func homeBackendLabel(_ backend: String) -> String {
+        switch backend {
+        case "netease": return "网易云"
+        case "qq": return "QQ 音乐"
+        case "kugou": return "酷狗"
+        default: return backend
+        }
+    }
+
     private func homeTrackRow(track: TrackItem, queue: [TrackItem], index: Int) -> some View {
         HStack(spacing: 12) {
             Button {
@@ -263,8 +410,24 @@ struct HomeView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .contextMenu {
+                Button("添加到播放列表", systemImage: "text.badge.plus") {
+                    addToPlaylistTracks = [track]
+                }
+                Button(player.downloads.isDownloaded(track) ? "已离线下载" : "下载到本地", systemImage: "arrow.down.circle") {
+                    player.enqueueBatchDownload([track], sourceGroupTitle: track.podcastShowName ?? track.album)
+                }
+                LocalLibraryAction(track: track)
+                Button(player.isTrackFavorite(track) ? "取消喜欢" : "喜欢", systemImage: "star") {
+                    _ = player.toggleTrackFavorite(track)
+                }
+            }
 
-            LocalLibraryAction(track: track, compact: true)
+            if track.isPodcastEpisode {
+                TrackDownloadStatusButton(track: track, sourceGroupTitle: track.podcastShowName)
+            } else {
+                LocalLibraryAction(track: track, compact: true)
+            }
             let fav = player.isTrackFavorite(track)
             ListRowCircleIconButton(
                 systemImage: fav ? "star.fill" : "star",

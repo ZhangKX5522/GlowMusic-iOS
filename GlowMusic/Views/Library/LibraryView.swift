@@ -3,6 +3,8 @@ import UniformTypeIdentifiers
 
 /// 资料库内部二级页面路由
 private enum LibraryHubRoute: Hashable {
+    case localMusic
+    case downloads
     case local, recent
     case platformLikedHub
     case platformPlaylistsHub
@@ -16,6 +18,8 @@ private enum LibraryHubRoute: Hashable {
 struct LibraryView: View {
     @Environment(PlayerStore.self) private var player
     @Environment(LibraryStore.self) private var library
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(LocalAudioStore.self) private var localAudio
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @Binding var selectedTab: AppTab
@@ -46,15 +50,19 @@ struct LibraryView: View {
         ]
     }
 
+    private var enabledPlatforms: [SyncPlatform] {
+        player.sourcePolicy.enabledSyncPlatforms
+    }
+
     private var totalPlatformPlaylistsCount: Int {
-        SyncPlatform.allCases.reduce(0) { acc, p in
+        enabledPlatforms.reduce(0) { acc, p in
             guard isLoggedIn(p), let snap = player.mirrorStore.snapshot(for: p) else { return acc }
             return acc + snap.createdPlaylists.count + snap.collectedPlaylists.count
         }
     }
 
     private var loggedInPlatformCount: Int {
-        SyncPlatform.allCases.filter { isLoggedIn($0) }.count
+        enabledPlatforms.filter { isLoggedIn($0) }.count
     }
 
     var body: some View {
@@ -75,8 +83,45 @@ struct LibraryView: View {
                         .padding(.horizontal, horizontalPad)
                     }
 
-                    // 顶部极简 4 项入口（对齐原版清爽无框通栏列表：本地收藏 / 最近播放 / 平台收藏 / 平台歌单）
+                    // 顶部极简入口（本地音乐 / 下载管理 / 本地收藏 / 最近播放 / 网易云收藏 / 网易云歌单）
                     VStack(spacing: 0) {
+                        NavigationLink(value: LibraryHubRoute.localMusic) {
+                            let localCount = localAudio.tracks.count
+                            let sub = localCount > 0
+                                ? "已导入本地音频 · \(DownloadsManagerView.formatBytes(localAudio.totalBytes))"
+                                : "从「文件」或文件夹导入 MP3 / FLAC / M4A"
+                            libraryQuickRow(
+                                icon: "internaldrive.fill",
+                                iconColor: .blue,
+                                title: "本地音乐",
+                                subtitle: sub,
+                                trailingText: localCount > 0 ? "\(localCount)" : nil,
+                                isLoading: localAudio.isImporting
+                            )
+                        }
+                        .buttonStyle(.plain)
+
+                        Divider().padding(.leading, horizontalPad + 42)
+
+                        NavigationLink(value: LibraryHubRoute.downloads) {
+                            let completedCount = downloads.completedRecords.count
+                            let activeCount = downloads.activeTransferCount
+                            let sub = activeCount > 0
+                                ? "正在下载 \(activeCount) 项 · 共占用 \(DownloadsManagerView.formatBytes(downloads.totalDownloadedBytes))"
+                                : (completedCount > 0 ? "歌曲与播客离线内容 · \(DownloadsManagerView.formatBytes(downloads.totalDownloadedBytes))" : "支持歌曲与播客批量下载及离线播放")
+                            libraryQuickRow(
+                                icon: "arrow.down.circle.fill",
+                                iconColor: .green,
+                                title: "下载管理",
+                                subtitle: sub,
+                                trailingText: completedCount > 0 ? "\(completedCount)" : nil,
+                                isLoading: activeCount > 0
+                            )
+                        }
+                        .buttonStyle(.plain)
+
+                        Divider().padding(.leading, horizontalPad + 42)
+
                         NavigationLink(value: LibraryHubRoute.local) {
                             libraryQuickRow(
                                 icon: "rectangle.stack.fill",
@@ -106,12 +151,17 @@ struct LibraryView: View {
                         Divider().padding(.leading, horizontalPad + 42)
 
                         NavigationLink(value: LibraryHubRoute.platformLikedHub) {
+                            let multi = enabledPlatforms.count > 1
                             libraryQuickRow(
                                 icon: "heart.text.square.fill",
                                 iconColor: .accentColor,
-                                title: "平台收藏",
-                                subtitle: loggedInPlatformCount > 0 ? "网易云 · QQ 音乐 · 酷狗" : "点击登录同步各平台收藏列表",
-                                trailingText: loggedInPlatformCount > 0 ? "\(loggedInPlatformCount)/3" : nil,
+                                title: multi ? "平台收藏" : "网易云收藏",
+                                subtitle: loggedInPlatformCount > 0
+                                    ? enabledPlatforms.map(\.shortName).joined(separator: " · ")
+                                    : (multi ? "点击登录同步已启用平台收藏列表" : "点击登录同步网易云「我喜欢」"),
+                                trailingText: multi
+                                    ? (loggedInPlatformCount > 0 ? "\(loggedInPlatformCount)/\(enabledPlatforms.count)" : nil)
+                                    : (player.mirrorStore.snapshot(for: .netease).map { "\($0.likedTracks.count)" }),
                                 isLoading: !player.mirrorStore.loadingPlatforms.isEmpty
                             )
                         }
@@ -123,7 +173,7 @@ struct LibraryView: View {
                             libraryQuickRow(
                                 icon: "music.note.list",
                                 iconColor: .accentColor,
-                                title: "平台歌单",
+                                title: enabledPlatforms.count > 1 ? "平台歌单" : "网易云歌单",
                                 subtitle: nil,
                                 trailingText: totalPlatformPlaylistsCount > 0 ? "\(totalPlatformPlaylistsCount)" : nil,
                                 isLoading: false
@@ -222,10 +272,21 @@ struct LibraryView: View {
                         Image(systemName: "square.and.arrow.up")
                     }
                     .accessibilityLabel("导出收藏备份")
+
+                    Button {
+                        showSettingsSheet = true
+                    } label: {
+                        Image(systemName: "gearshape.fill")
+                    }
+                    .accessibilityLabel("播放器设置")
                 }
             }
             .navigationDestination(for: LibraryHubRoute.self) { route in
                 switch route {
+                case .localMusic:
+                    LocalLibraryView()
+                case .downloads:
+                    DownloadsManagerView()
                 case .local:
                     LibraryTrackListView(title: "本地收藏", showsRecent: false, emptyText: "点＋或在歌曲菜单中选择「添加到资料库」。")
                 case .recent:
@@ -247,8 +308,8 @@ struct LibraryView: View {
                 PlatformLikedTracksView(platform: platform)
             }
             .onAppear {
-                // 仅当存在已登录但尚未载入快照的平台时才静默拉取，避免从二级页右滑返回时反复重刷
-                let missing = SyncPlatform.allCases.filter { isLoggedIn($0) && player.mirrorStore.snapshot(for: $0) == nil }
+                // 仅当存在已启用、已登录但尚未载入快照的平台时才静默拉取
+                let missing = enabledPlatforms.filter { isLoggedIn($0) && player.mirrorStore.snapshot(for: $0) == nil }
                 if !missing.isEmpty {
                     Task {
                         for p in missing {
@@ -353,18 +414,18 @@ struct LibraryView: View {
                 .foregroundStyle(.tertiary)
         }
         .padding(.horizontal, horizontalPad)
-        .padding(.vertical, 12)
+        .padding(.vertical, 10)
         .contentShape(Rectangle())
     }
 
     private var emptyLibraryCard: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 10) {
             ZStack {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(Color(.secondarySystemGroupedBackground))
-                    .frame(width: 88, height: 88)
+                    .frame(width: 60, height: 60)
                 Image(systemName: "star.fill")
-                    .font(.system(size: 38))
+                    .font(.system(size: 26))
                     .foregroundStyle(Color.accentColor.opacity(0.85))
             }
 
@@ -372,7 +433,7 @@ struct LibraryView: View {
                 .font(.headline)
 
             Text("在平台收藏点 ＋，或在歌曲菜单选择「添加到资料库」。移出资料库会保留星标和平台红心。")
-                .font(.subheadline)
+                .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 20)
@@ -396,10 +457,10 @@ struct LibraryView: View {
                     }
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 36)
+        .padding(.vertical, 18)
         .padding(.horizontal, 16)
     }
 
@@ -422,13 +483,14 @@ struct PlatformLikedHubView: View {
 
     var body: some View {
         let isRefreshing = !player.mirrorStore.loadingPlatforms.isEmpty
+        let platforms = player.sourcePolicy.enabledSyncPlatforms
         List {
             Section {
-                ForEach(SyncPlatform.allCases) { platform in
+                ForEach(platforms) { platform in
                     platformRow(platform)
                 }
             } header: {
-                Text("平台收藏")
+                Text(platforms.count > 1 ? "平台收藏" : "网易云收藏")
                     .font(.system(size: 34, weight: .bold))
                     .foregroundStyle(.primary)
                     .textCase(nil)
@@ -451,14 +513,14 @@ struct PlatformLikedHubView: View {
                         .opacity(isRefreshing ? 0.35 : 1.0)
                 }
                 .disabled(isRefreshing)
-                .accessibilityLabel("刷新三平台收藏列表")
+                .accessibilityLabel("刷新平台收藏列表")
             }
         }
         .refreshable {
             await player.mirrorStore.refreshAllLoggedIn(force: true)
         }
         .task {
-            let missing = SyncPlatform.allCases.filter { isLoggedIn($0) && player.mirrorStore.snapshot(for: $0) == nil }
+            let missing = platforms.filter { isLoggedIn($0) && player.mirrorStore.snapshot(for: $0) == nil }
             for p in missing {
                 await player.mirrorStore.refresh(platform: p, force: false)
             }
@@ -565,18 +627,25 @@ struct PlatformPlaylistsHubView: View {
     @Environment(PlayerStore.self) private var player
     @Binding var showSettingsSheet: Bool
 
+    private var enabledPlatforms: [SyncPlatform] {
+        player.sourcePolicy.enabledSyncPlatforms
+    }
+
     private var hasAnyLoggedIn: Bool {
-        SyncPlatform.allCases.contains { isLoggedIn($0) }
+        enabledPlatforms.contains { isLoggedIn($0) }
     }
 
     var body: some View {
         let isRefreshing = !player.mirrorStore.loadingPlatforms.isEmpty
+        let platforms = enabledPlatforms
         Group {
             if !hasAnyLoggedIn {
                 ContentUnavailableView {
-                    Label("未登录音乐平台", systemImage: "music.note.list")
+                    Label(platforms.count > 1 ? "未登录音乐平台" : "未登录网易云音乐", systemImage: "music.note.list")
                 } description: {
-                    Text("登录后即可在此浏览并直接播放网易云、QQ 音乐、酷狗概念版的自建与收藏歌单。")
+                    Text(platforms.count > 1
+                         ? "登录后即可在此浏览并直接播放已启用平台的自建与收藏歌单。"
+                         : "扫码或绑定网易云账号后，即可在此浏览并直接播放你的自建与收藏歌单。")
                 } actions: {
                     GlassCapsuleActionButton(title: "前往登录", systemImage: "qrcode", tint: .accentColor, prominent: true) {
                         showSettingsSheet = true
@@ -587,7 +656,7 @@ struct PlatformPlaylistsHubView: View {
                     Section {
                         EmptyView()
                     } header: {
-                        Text("平台歌单")
+                        Text(platforms.count > 1 ? "平台歌单" : "网易云歌单")
                             .font(.system(size: 34, weight: .bold))
                             .foregroundStyle(.primary)
                             .textCase(nil)
@@ -595,7 +664,7 @@ struct PlatformPlaylistsHubView: View {
                     }
                     .listSectionSpacing(8)
 
-                    ForEach(SyncPlatform.allCases) { platform in
+                    ForEach(platforms) { platform in
                         if isLoggedIn(platform) {
                             let snap = player.mirrorStore.snapshot(for: platform)
                             let playlists = (snap?.createdPlaylists ?? []) + (snap?.collectedPlaylists ?? [])
@@ -666,7 +735,7 @@ struct PlatformPlaylistsHubView: View {
             await player.mirrorStore.refreshAllLoggedIn(force: true)
         }
         .task {
-            let missing = SyncPlatform.allCases.filter { isLoggedIn($0) && player.mirrorStore.snapshot(for: $0) == nil }
+            let missing = enabledPlatforms.filter { isLoggedIn($0) && player.mirrorStore.snapshot(for: $0) == nil }
             for p in missing {
                 await player.mirrorStore.refresh(platform: p, force: false)
             }
@@ -1013,6 +1082,7 @@ struct IPadRecentlyAddedView: View {
     @State private var navPath = NavigationPath()
     @State private var showImportPicker = false
     @State private var showExportSheet = false
+    @State private var showSettingsSheet = false
     @State private var exportDocument: LibraryJSONDocument?
     @State private var toastMessage: String?
 
@@ -1135,6 +1205,13 @@ struct IPadRecentlyAddedView: View {
                         Image(systemName: "square.and.arrow.up")
                     }
                     .accessibilityLabel("导出收藏备份")
+
+                    Button {
+                        showSettingsSheet = true
+                    } label: {
+                        Image(systemName: "gearshape.fill")
+                    }
+                    .accessibilityLabel("播放器设置")
                 }
             }
             .navigationDestinationForArtistSongs()
@@ -1143,6 +1220,9 @@ struct IPadRecentlyAddedView: View {
             }
             .navigationDestination(for: CatalogRouteTarget.self) { target in
                 CatalogRouteDestinationView(target: target)
+            }
+            .sheet(isPresented: $showSettingsSheet) {
+                SettingsSheetView()
             }
             .fileImporter(isPresented: $showImportPicker, allowedContentTypes: [.json]) { result in
                 switch result {

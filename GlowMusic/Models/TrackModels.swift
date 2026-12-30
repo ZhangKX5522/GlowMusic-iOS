@@ -4,14 +4,14 @@ import SwiftUI
 /// 应用底部四个原生 Liquid Glass 标签页
 enum AppTab: String, CaseIterable, Hashable {
     case home
-    case tuning
+    case playlists
     case library
     case search
 
     var title: String {
         switch self {
         case .home: return "主页"
-        case .tuning: return "调参"
+        case .playlists: return "播放列表"
         case .library: return "资料库"
         case .search: return "搜索"
         }
@@ -20,7 +20,7 @@ enum AppTab: String, CaseIterable, Hashable {
     var systemImage: String {
         switch self {
         case .home: return "house.fill"
-        case .tuning: return "slider.horizontal.3"
+        case .playlists: return "music.note.list"
         case .library: return "music.note.square.stack.fill"
         case .search: return "magnifyingglass"
         }
@@ -332,6 +332,13 @@ enum LyricFormat: String, Codable {
     case lrc
 }
 
+/// 统一媒体内容类型（向后兼容旧版 JSON：缺省值视为 `.song`）
+enum TrackMediaKind: String, Codable, Sendable {
+    case song
+    case podcastEpisode
+    case localAudio
+}
+
 /// 固定来源曲目身份：无论播放时如何跨平台容灾换源、换词或补全资料，远端收藏写入永远绑定此原始身份
 struct TrackOrigin: Codable, Hashable, Sendable {
     var provider: String       // "netease" | "qq" | "kugou" | "itunes" | "apple_music" | "smtc" | "local"
@@ -411,10 +418,45 @@ struct TrackItem: Codable, Identifiable, Hashable, Sendable {
     /// 供 Codex 手动特效匹配使用的原始 Windows 曲目键
     var manualGlowTrackKey: String?
 
+    /// 媒体类型、播客节目元数据与本地/离线文件元数据（全可选，100% 向后兼容旧版资料库备份）
+    var mediaKind: TrackMediaKind?
+    var podcastRadioId: String?
+    var podcastProgramId: String?
+    var podcastShowName: String?
+    var episodeDescription: String?
+    var publishTimeMs: Double?
+    var serialNumber: Int?
+    var programFeeType: Int?
+    var isPurchased: Bool?
+    var localFileRelativePath: String?
+    var fileSizeBytes: Int64?
+    var downloadedQuality: String?
+
+    var resolvedMediaKind: TrackMediaKind {
+        if let mediaKind { return mediaKind }
+        if id.hasPrefix("ne-ep:") || (podcastProgramId != nil && !(podcastProgramId ?? "").isEmpty) {
+            return .podcastEpisode
+        }
+        if let localPath = localFileRelativePath, !localPath.isEmpty, backend == "local" {
+            return .localAudio
+        }
+        return .song
+    }
+
+    var isPodcastEpisode: Bool { resolvedMediaKind == .podcastEpisode }
+    var isLocalAudioFile: Bool { resolvedMediaKind == .localAudio }
+    var isLikelyPaidRestrictedPodcast: Bool {
+        isPodcastEpisode && (programFeeType ?? 0) > 0 && isPurchased != true
+    }
+
     /// 解析当前曲目固定的原始来源身份
     var resolvedOrigin: TrackOrigin {
         if let origin, !origin.songID.isEmpty {
             return origin
+        }
+        if isPodcastEpisode {
+            let pid = (podcastProgramId?.isEmpty == false ? podcastProgramId! : rawId)
+            return TrackOrigin(provider: "netease", namespace: "program_id", songID: pid, storefront: nil)
         }
         let b = backend.lowercased()
         let cleanedRaw = rawId.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -450,6 +492,8 @@ struct TrackItem: Codable, Identifiable, Hashable, Sendable {
     }
 
     var backendBadge: String {
+        if isPodcastEpisode { return "播客" }
+        if isLocalAudioFile { return "本地音频" }
         switch backend {
         case "netease": return "网易云"
         case "qq": return "QQ"
@@ -493,7 +537,19 @@ struct TrackItem: Codable, Identifiable, Hashable, Sendable {
         inlineLyricFormat: LyricFormat? = nil,
         inlineLyricContent: String? = nil,
         inlineTranslationLrc: String? = nil,
-        manualGlowTrackKey: String? = nil
+        manualGlowTrackKey: String? = nil,
+        mediaKind: TrackMediaKind? = nil,
+        podcastRadioId: String? = nil,
+        podcastProgramId: String? = nil,
+        podcastShowName: String? = nil,
+        episodeDescription: String? = nil,
+        publishTimeMs: Double? = nil,
+        serialNumber: Int? = nil,
+        programFeeType: Int? = nil,
+        isPurchased: Bool? = nil,
+        localFileRelativePath: String? = nil,
+        fileSizeBytes: Int64? = nil,
+        downloadedQuality: String? = nil
     ) {
         self.id = id
         self.rawId = rawId.isEmpty ? id : rawId
@@ -528,6 +584,18 @@ struct TrackItem: Codable, Identifiable, Hashable, Sendable {
         self.inlineLyricContent = inlineLyricContent
         self.inlineTranslationLrc = inlineTranslationLrc
         self.manualGlowTrackKey = manualGlowTrackKey
+        self.mediaKind = mediaKind
+        self.podcastRadioId = podcastRadioId
+        self.podcastProgramId = podcastProgramId
+        self.podcastShowName = podcastShowName
+        self.episodeDescription = episodeDescription
+        self.publishTimeMs = publishTimeMs
+        self.serialNumber = serialNumber
+        self.programFeeType = programFeeType
+        self.isPurchased = isPurchased
+        self.localFileRelativePath = localFileRelativePath
+        self.fileSizeBytes = fileSizeBytes
+        self.downloadedQuality = downloadedQuality
     }
 
     enum CodingKeys: String, CodingKey {
@@ -537,6 +605,9 @@ struct TrackItem: Codable, Identifiable, Hashable, Sendable {
         case artistId, albumId, discNumber, trackNumber, isrc, origin, kugouFileId, isPlayable
         case kugouHqHash, kugouSqHash, kugouAlbumId, kugouAlbumAudioId
         case inlineLyricFormat, inlineLyricContent, inlineTranslationLrc, manualGlowTrackKey
+        case mediaKind, podcastRadioId, podcastProgramId, podcastShowName
+        case episodeDescription, publishTimeMs, serialNumber, programFeeType, isPurchased
+        case localFileRelativePath, fileSizeBytes, downloadedQuality
     }
 
     init(from decoder: Decoder) throws {
@@ -574,6 +645,18 @@ struct TrackItem: Codable, Identifiable, Hashable, Sendable {
         inlineLyricContent = try c.decodeIfPresent(String.self, forKey: .inlineLyricContent)
         inlineTranslationLrc = try c.decodeIfPresent(String.self, forKey: .inlineTranslationLrc)
         manualGlowTrackKey = try c.decodeIfPresent(String.self, forKey: .manualGlowTrackKey)
+        mediaKind = try c.decodeIfPresent(TrackMediaKind.self, forKey: .mediaKind)
+        podcastRadioId = try c.decodeIfPresent(String.self, forKey: .podcastRadioId)
+        podcastProgramId = try c.decodeIfPresent(String.self, forKey: .podcastProgramId)
+        podcastShowName = try c.decodeIfPresent(String.self, forKey: .podcastShowName)
+        episodeDescription = try c.decodeIfPresent(String.self, forKey: .episodeDescription)
+        publishTimeMs = try c.decodeIfPresent(Double.self, forKey: .publishTimeMs)
+        serialNumber = try c.decodeIfPresent(Int.self, forKey: .serialNumber)
+        programFeeType = try c.decodeIfPresent(Int.self, forKey: .programFeeType)
+        isPurchased = try c.decodeIfPresent(Bool.self, forKey: .isPurchased)
+        localFileRelativePath = try c.decodeIfPresent(String.self, forKey: .localFileRelativePath)
+        fileSizeBytes = try c.decodeIfPresent(Int64.self, forKey: .fileSizeBytes)
+        downloadedQuality = try c.decodeIfPresent(String.self, forKey: .downloadedQuality)
     }
 }
 
@@ -669,6 +752,7 @@ enum CatalogRouteTarget: Hashable, Identifiable {
     case artist(backend: String, id: String, name: String, artworkUrl: String)
     case album(backend: String, id: String, title: String, artist: String, artworkUrl: String)
     case artistAlbumGrid(title: String, artistName: String, albums: [CatalogCard])
+    case podcastShow(PodcastShow)
     case catalog(CatalogCard)
 
     var id: String {
@@ -676,6 +760,7 @@ enum CatalogRouteTarget: Hashable, Identifiable {
         case .artist(let b, let id, let name, _): return "artist|\(b)|\(id)|\(name)"
         case .album(let b, let id, let title, let artist, _): return "album|\(b)|\(id)|\(title)|\(artist)"
         case .artistAlbumGrid(let title, let artistName, let albums): return "grid|\(artistName)|\(title)|\(albums.count)"
+        case .podcastShow(let show): return "podcast|\(show.id)"
         case .catalog(let card): return "catalog|\(card.compositeKey)"
         }
     }

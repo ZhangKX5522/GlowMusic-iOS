@@ -1,8 +1,11 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 调参 Tab：原生 SwiftUI 歌词物理/光学/长音/手动光效调参台，实时同步给 Codex 歌词舞台
+/// 歌词物理/光学/长音/手动光效调参台（已并入设置页，实时同步给 Codex / Metal 歌词舞台）
 struct TuningView: View {
+    var embeddedInSettings: Bool = false
+    var onOpenLyricsPreview: (() -> Void)? = nil
+
     @Environment(PlayerStore.self) private var player
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -17,10 +20,33 @@ struct TuningView: View {
     }
 
     var body: some View {
+        if embeddedInSettings {
+            tuningListContent
+                .navigationTitle("歌词动效与渲染调试")
+                .navigationBarTitleDisplayMode(.inline)
+        } else {
+            NavigationStack {
+                tuningListContent
+                    .navigationTitle("")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar(.visible, for: .navigationBar)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Text("调参")
+                                .font(.system(size: isRegularWidth ? 32 : 34, weight: .bold))
+                                .foregroundStyle(.primary)
+                                .fixedSize()
+                        }
+                        .sharedBackgroundVisibility(.hidden)
+                    }
+            }
+        }
+    }
+
+    private var tuningListContent: some View {
         @Bindable var player = player
 
-        NavigationStack {
-            List {
+        return List {
                 // 快捷操作与诊断状态
                 Section {
                     HStack(spacing: 10) {
@@ -31,9 +57,13 @@ struct TuningView: View {
                             prominent: true,
                             fullWidth: true
                         ) {
-                            player.showLyrics = true
-                            withAnimation(.spring(response: 0.48, dampingFraction: 0.86)) {
-                                player.isPlayerExpanded = true
+                            if let onOpenLyricsPreview {
+                                onOpenLyricsPreview()
+                            } else {
+                                player.showLyrics = true
+                                withAnimation(.spring(response: 0.48, dampingFraction: 0.86)) {
+                                    player.isPlayerExpanded = true
+                                }
                             }
                         }
 
@@ -344,24 +374,12 @@ struct TuningView: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .contentMargins(.top, 8, for: .scrollContent)
-            .scrollContentBackground(isRegularWidth ? .hidden : .automatic)
-            .frame(maxWidth: isRegularWidth ? 740 : .infinity)
+            .contentMargins(.top, embeddedInSettings ? 4 : 8, for: .scrollContent)
+            .scrollContentBackground(isRegularWidth && !embeddedInSettings ? .hidden : .automatic)
+            .frame(maxWidth: isRegularWidth && !embeddedInSettings ? 740 : .infinity)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(.systemGroupedBackground).ignoresSafeArea())
-            .safeAreaPadding(.bottom, 110)
-            .navigationTitle("")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar(.visible, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Text("调参")
-                        .font(.system(size: isRegularWidth ? 32 : 34, weight: .bold))
-                        .foregroundStyle(.primary)
-                        .fixedSize()
-                }
-                .sharedBackgroundVisibility(.hidden)
-            }
+            .safeAreaPadding(.bottom, embeddedInSettings ? 24 : 110)
             .fileImporter(
                 isPresented: $showManualImportPicker,
                 allowedContentTypes: [.json]
@@ -380,7 +398,6 @@ struct TuningView: View {
                     feedbackMessage = "导入取消：\(err.localizedDescription)"
                 }
             }
-        }
     }
 
     private func tuningSlider(

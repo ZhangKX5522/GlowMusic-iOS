@@ -6,6 +6,7 @@ import UIKit
 struct SettingsSheetView: View {
     @Environment(PlayerStore.self) private var player
     @Environment(LibraryStore.self) private var library
+    @Environment(DownloadManager.self) private var downloads
     @Environment(\.dismiss) private var dismiss
 
     @State private var bridgeInput: String = ""
@@ -64,7 +65,7 @@ struct SettingsSheetView: View {
                 } header: {
                     Text("电脑桥接服务 (Bridge · 可选)")
                 } footer: {
-                    Text("不连接电脑时，全平台搜歌、官方榜单、网易云/QQ 扫码登录、无损播歌与逐字歌词均由手机原生直连完成。")
+                    Text("不连接电脑时，网易云搜歌与播客、官方榜单、扫码登录、无损播放、离线下载与逐字歌词均由手机原生直连完成。")
                 }
 
                 // 1.5 性能与温控（默认原生 Metal 120Hz，可一键切换 WebGL2 对比；热生效不中断播放）
@@ -97,6 +98,31 @@ struct SettingsSheetView: View {
                             player.setKeepScreenAwakeOnLyrics(newVal)
                         }
                     ))
+
+                    NavigationLink {
+                        TuningView(embeddedInSettings: true) {
+                            dismiss()
+                            Task { @MainActor in
+                                try? await Task.sleep(for: .milliseconds(240))
+                                player.showLyrics = true
+                                withAnimation(.spring(response: 0.48, dampingFraction: 0.86)) {
+                                    player.isPlayerExpanded = true
+                                }
+                            }
+                        }
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("歌词动效与渲染调试")
+                                Text("物理弹簧、轮廓高光、长音曲线、背景预设与手动特效")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "slider.horizontal.3")
+                                .foregroundStyle(Color.accentColor)
+                        }
+                    }
 
                     Picker("触感反馈", selection: Binding(
                         get: { HapticsManager.shared.mode },
@@ -170,6 +196,15 @@ struct SettingsSheetView: View {
                         }
                     }
 
+                    Toggle("全平台歌词竞速（QQ / 酷狗 / 网易云）", isOn: Binding(
+                        get: { player.sourcePolicy.enableMultiPlatformLyricRacing },
+                        set: { newVal in
+                            var updated = player.sourcePolicy
+                            updated.enableMultiPlatformLyricRacing = newVal
+                            player.updateSourcePolicy(updated)
+                        }
+                    ))
+
                     Toggle("自动跨源补全中文翻译", isOn: Binding(
                         get: { player.bridgeSettings.autoBackfillTranslation },
                         set: { newVal in
@@ -192,31 +227,6 @@ struct SettingsSheetView: View {
                         }
                     }
 
-                    Picker("QQ 音乐首选音质", selection: Binding(
-                        get: { player.bridgeSettings.qqQuality },
-                        set: { newVal in
-                            player.bridgeSettings.qqQuality = newVal
-                            player.saveLocalLyricPreferences()
-                            Task { await player.updateBridgeSettings(["qqQuality": newVal.rawValue]) }
-                        }
-                    )) {
-                        ForEach(QQQuality.allCases) { q in
-                            Text(q.label).tag(q)
-                        }
-                    }
-
-                    Picker("酷狗概念版首选音质", selection: Binding(
-                        get: { player.kugouQuality },
-                        set: { newVal in
-                            player.kugouQuality = newVal
-                            player.saveLocalLyricPreferences()
-                        }
-                    )) {
-                        ForEach(KugouQuality.allCases) { q in
-                            Text(q.label).tag(q)
-                        }
-                    }
-
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("原生歌词本地缓存")
@@ -235,12 +245,12 @@ struct SettingsSheetView: View {
                         }
                     }
                 } header: {
-                    Text("播放源与多源歌词 v5")
+                    Text("网易云音质与多源歌词")
                 } footer: {
-                    Text("手机内置纯 Swift 原生多源搜词引擎（TTML 精校 / QQ QRC / 酷狗 KRC / 网易云 YRC / 汽水 / LRCLIB + 跨源中文翻译），出门不连电脑也能直接匹配逐字歌词。")
+                    Text("默认以网易云音乐为主音源，避免同时加载多平台消耗流量与电量。开启「全平台歌词竞速」时仍会并行匹配 TTML / QRC / KRC / YRC 逐字歌词；关闭后则仅使用已启用音源与 TTML。")
                 }
 
-                // 3. 网易云与 QQ 账号登录（手机原生直连扫码 + Cookie）
+                // 3. 网易云音乐主源账号登录（手机原生直连扫码 + Cookie）
                 Section("网易云音乐账号") {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
@@ -290,110 +300,104 @@ struct SettingsSheetView: View {
                     }
                 }
 
-                Section("QQ 音乐账号") {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(player.accounts.qq.loggedIn ? player.accounts.qq.nickname : "未登录")
-                                .font(.headline)
-                            Text(player.accounts.qq.message)
+                // 3.5 下载与离线存储管理
+                Section {
+                    NavigationLink {
+                        DownloadsManagerView()
+                    } label: {
+                        HStack {
+                            Label("管理已下载内容", systemImage: "arrow.down.circle.fill")
+                            Spacer()
+                            Text("\(downloads.completedRecords.count) 项 · \(DownloadsManagerView.formatBytes(downloads.totalDownloadedBytes))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        Spacer()
-                        if player.accounts.qq.loggedIn {
-                            GlassCapsuleActionButton(title: "退出", foreground: .red) {
-                                Task {
-                                    await player.logoutQq()
-                                    alertMessage = "已退出 QQ 音乐账号"
-                                }
-                            }
+                    }
+
+                    Picker("音乐下载音质", selection: Binding(
+                        get: { downloads.settings.musicQuality },
+                        set: { q in
+                            var s = downloads.settings
+                            s.musicQuality = q
+                            downloads.updateSettings(s)
+                        }
+                    )) {
+                        ForEach(NetEaseQuality.allCases) { q in
+                            Text(q.label).tag(q)
                         }
                     }
 
-                    GlassEffectContainer(spacing: 10) {
-                        HStack(spacing: 10) {
-                            GlassCapsuleActionButton(title: "手机 QQ 扫码", systemImage: "qrcode", fullWidth: true) {
-                                startQqQRLogin(mode: "qq")
-                            }
-                            GlassCapsuleActionButton(title: "微信扫码", systemImage: "qrcode.viewfinder", fullWidth: true) {
-                                startQqQRLogin(mode: "wx")
-                            }
+                    Picker("播客下载音质", selection: Binding(
+                        get: { downloads.settings.podcastQuality },
+                        set: { q in
+                            var s = downloads.settings
+                            s.podcastQuality = q
+                            downloads.updateSettings(s)
                         }
+                    )) {
+                        Text(NetEaseQuality.standard.label + "（推荐省空间）").tag(NetEaseQuality.standard)
+                        Text(NetEaseQuality.exhigh.label).tag(NetEaseQuality.exhigh)
                     }
 
-                    HStack(spacing: 8) {
-                        TextField("粘贴 QQ 音乐 Cookie（需含 qm_keyst）", text: $qqCookieInput)
-                            .textFieldStyle(.roundedBorder)
-                            .textInputAutocapitalization(.never)
-                        GlassCapsuleActionButton(title: "绑定") {
-                            let c = qqCookieInput
-                            Task {
-                                let info = await player.saveQqCookie(c)
-                                qqCookieInput = ""
-                                alertMessage = info.loggedIn ? "QQ 音乐登录成功：\(info.nickname)" : info.message
-                            }
+                    Toggle("仅在 Wi-Fi 下下载", isOn: Binding(
+                        get: { downloads.settings.wifiOnly },
+                        set: { v in
+                            var s = downloads.settings
+                            s.wifiOnly = v
+                            downloads.updateSettings(s)
                         }
-                    }
+                    ))
 
-                    if player.accounts.qq.loggedIn {
-                        Toggle("点喜欢自动同步到 QQ 音乐", isOn: Binding(
-                            get: { player.favoriteCoordinator.isSyncEnabled(for: .qq) },
-                            set: { player.favoriteCoordinator.setSyncEnabled($0, for: .qq) }
-                        ))
-                    }
+                    Stepper(
+                        "同时下载任务数：\(downloads.settings.maxConcurrentDownloads)",
+                        value: Binding(
+                            get: { downloads.settings.maxConcurrentDownloads },
+                            set: { v in
+                                var s = downloads.settings
+                                s.maxConcurrentDownloads = v
+                                downloads.updateSettings(s)
+                            }
+                        ),
+                        in: 1...3
+                    )
+
+                    Toggle("下载歌曲时自动离线缓存歌词", isOn: Binding(
+                        get: { downloads.settings.cacheLyricsWithAudio },
+                        set: { v in
+                            var s = downloads.settings
+                            s.cacheLyricsWithAudio = v
+                            downloads.updateSettings(s)
+                        }
+                    ))
+                } header: {
+                    Text("批量下载与离线播放")
+                } footer: {
+                    Text("长播客单集 320k 体积可达 100MB+，默认推荐播客使用标准 128k 音质以节省空间。已下载的歌曲与播客在断网或飞行模式下自动离线优先播放。")
                 }
 
+                // 3.6 其他扩展音源（默认隐藏，避免加载与搜索时并发三源增加流量与功耗）
                 Section {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(player.accounts.kugou.loggedIn ? player.accounts.kugou.nickname : "未登录")
-                                .font(.headline)
-                            Text(player.accounts.kugou.loggedIn ? player.accounts.kugou.vipLabel : player.accounts.kugou.message)
+                    NavigationLink {
+                        SecondaryAudioSourcesSettingsView(
+                            qqCookieInput: $qqCookieInput,
+                            kugouCredInput: $kugouCredInput,
+                            alertMessage: $alertMessage,
+                            onStartQqQR: { mode in startQqQRLogin(mode: mode) },
+                            onStartKugouQR: { startKugouQRLogin() }
+                        )
+                    } label: {
+                        HStack {
+                            Label("其他音源与账号", systemImage: "antenna.radiowaves.left.and.right")
+                            Spacer()
+                            Text(secondarySourcesStatusSummary)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        Spacer()
-                        GlassEffectContainer(spacing: 8) {
-                            HStack(spacing: 8) {
-                                GlassCapsuleActionButton(title: "扫码登录", systemImage: "qrcode") {
-                                    startKugouQRLogin()
-                                }
-                                if player.accounts.kugou.loggedIn {
-                                    GlassCapsuleActionButton(title: "退出", foreground: .red) {
-                                        Task {
-                                            await player.logoutKugou()
-                                            alertMessage = "已退出酷狗概念版账号"
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    HStack(spacing: 8) {
-                        TextField("粘贴 token=...; userid=...", text: $kugouCredInput)
-                            .textFieldStyle(.roundedBorder)
-                            .textInputAutocapitalization(.never)
-                        GlassCapsuleActionButton(title: "绑定") {
-                            let c = kugouCredInput
-                            Task {
-                                let info = await player.saveKugouCredentials(c)
-                                kugouCredInput = ""
-                                alertMessage = info.loggedIn ? "酷狗概念版登录成功：\(info.nickname)" : info.message
-                            }
-                        }
-                    }
-
-                    if player.accounts.kugou.loggedIn {
-                        Toggle("点喜欢自动同步到酷狗概念版", isOn: Binding(
-                            get: { player.favoriteCoordinator.isSyncEnabled(for: .kugou) },
-                            set: { player.favoriteCoordinator.setSyncEnabled($0, for: .kugou) }
-                        ))
                     }
                 } header: {
-                    Text("酷狗概念版账号")
+                    Text("扩展音源（高级）")
                 } footer: {
-                    Text("扫码登录酷狗概念版后，搜索与跨平台兜底将自动支持酷狗无损 / 高品直连音源，并可在资料库中直接播放「我喜欢」与同步红心。")
+                    Text("QQ 音乐与酷狗概念版默认隐藏且不发任何网络请求；如需使用，请进入此处手动开启后再切换。")
                 }
 
                 // 4. 资料库与手动长音特效 JSON 迁移
@@ -724,10 +728,201 @@ struct SettingsSheetView: View {
         qrStatusText = ""
     }
 
+    private var secondarySourcesStatusSummary: String {
+        var enabled: [String] = []
+        if player.sourcePolicy.enableQQMusic { enabled.append("QQ") }
+        if player.sourcePolicy.enableKugou { enabled.append("酷狗") }
+        if player.sourcePolicy.enableAppleMusicSearch { enabled.append("Apple") }
+        return enabled.isEmpty ? "默认已关闭" : "已开：\(enabled.joined(separator: " / "))"
+    }
+
     private func decodeBase64Image(_ dataUrl: String) -> UIImage? {
         guard let comma = dataUrl.firstIndex(of: ",") else { return nil }
         let b64 = String(dataUrl[dataUrl.index(after: comma)...])
         guard let data = Data(base64Encoded: b64) else { return nil }
         return UIImage(data: data)
+    }
+}
+
+/// 扩展音源二级管理页：默认彻底关闭 QQ 音乐与酷狗概念版，仅当用户手动打开后才展示登录、音质与前台入口
+private struct SecondaryAudioSourcesSettingsView: View {
+    @Environment(PlayerStore.self) private var player
+
+    @Binding var qqCookieInput: String
+    @Binding var kugouCredInput: String
+    @Binding var alertMessage: String?
+
+    let onStartQqQR: (String) -> Void
+    let onStartKugouQR: () -> Void
+
+    var body: some View {
+        List {
+            Section {
+                Toggle("启用 QQ 音乐音源", isOn: Binding(
+                    get: { player.sourcePolicy.enableQQMusic },
+                    set: { newVal in
+                        var updated = player.sourcePolicy
+                        updated.enableQQMusic = newVal
+                        player.updateSourcePolicy(updated)
+                    }
+                ))
+
+                Toggle("启用酷狗概念版音源", isOn: Binding(
+                    get: { player.sourcePolicy.enableKugou },
+                    set: { newVal in
+                        var updated = player.sourcePolicy
+                        updated.enableKugou = newVal
+                        player.updateSourcePolicy(updated)
+                    }
+                ))
+
+                Toggle("启用 Apple Music 目录搜索", isOn: Binding(
+                    get: { player.sourcePolicy.enableAppleMusicSearch },
+                    set: { newVal in
+                        var updated = player.sourcePolicy
+                        updated.enableAppleMusicSearch = newVal
+                        player.updateSourcePolicy(updated)
+                    }
+                ))
+            } header: {
+                Text("音源开关")
+            } footer: {
+                Text("本 App 默认以网易云音乐为主音源。关闭其他音源可避免启动、加载推荐与搜索时并发多平台带来的流量消耗和电量损耗；开启后也仅在您手动切换对应音源时按需加载。")
+            }
+
+            if player.sourcePolicy.enableQQMusic {
+                Section("QQ 音乐音质与账号") {
+                    Picker("QQ 音乐首选音质", selection: Binding(
+                        get: { player.bridgeSettings.qqQuality },
+                        set: { newVal in
+                            player.bridgeSettings.qqQuality = newVal
+                            player.saveLocalLyricPreferences()
+                            Task { await player.updateBridgeSettings(["qqQuality": newVal.rawValue]) }
+                        }
+                    )) {
+                        ForEach(QQQuality.allCases) { q in
+                            Text(q.label).tag(q)
+                        }
+                    }
+
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(player.accounts.qq.loggedIn ? player.accounts.qq.nickname : "未登录")
+                                .font(.headline)
+                            Text(player.accounts.qq.message)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if player.accounts.qq.loggedIn {
+                            GlassCapsuleActionButton(title: "退出", foreground: .red) {
+                                Task {
+                                    await player.logoutQq()
+                                    alertMessage = "已退出 QQ 音乐账号"
+                                }
+                            }
+                        }
+                    }
+
+                    GlassEffectContainer(spacing: 10) {
+                        HStack(spacing: 10) {
+                            GlassCapsuleActionButton(title: "手机 QQ 扫码", systemImage: "qrcode", fullWidth: true) {
+                                onStartQqQR("qq")
+                            }
+                            GlassCapsuleActionButton(title: "微信扫码", systemImage: "qrcode.viewfinder", fullWidth: true) {
+                                onStartQqQR("wx")
+                            }
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        TextField("粘贴 QQ 音乐 Cookie（需含 qm_keyst）", text: $qqCookieInput)
+                            .textFieldStyle(.roundedBorder)
+                            .textInputAutocapitalization(.never)
+                        GlassCapsuleActionButton(title: "绑定") {
+                            let c = qqCookieInput
+                            Task {
+                                let info = await player.saveQqCookie(c)
+                                qqCookieInput = ""
+                                alertMessage = info.loggedIn ? "QQ 音乐登录成功：\(info.nickname)" : info.message
+                            }
+                        }
+                    }
+
+                    if player.accounts.qq.loggedIn {
+                        Toggle("点喜欢自动同步到 QQ 音乐", isOn: Binding(
+                            get: { player.favoriteCoordinator.isSyncEnabled(for: .qq) },
+                            set: { player.favoriteCoordinator.setSyncEnabled($0, for: .qq) }
+                        ))
+                    }
+                }
+            }
+
+            if player.sourcePolicy.enableKugou {
+                Section("酷狗概念版音质与账号") {
+                    Picker("酷狗概念版首选音质", selection: Binding(
+                        get: { player.kugouQuality },
+                        set: { newVal in
+                            player.kugouQuality = newVal
+                            player.saveLocalLyricPreferences()
+                        }
+                    )) {
+                        ForEach(KugouQuality.allCases) { q in
+                            Text(q.label).tag(q)
+                        }
+                    }
+
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(player.accounts.kugou.loggedIn ? player.accounts.kugou.nickname : "未登录")
+                                .font(.headline)
+                            Text(player.accounts.kugou.loggedIn ? player.accounts.kugou.vipLabel : player.accounts.kugou.message)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        GlassEffectContainer(spacing: 8) {
+                            HStack(spacing: 8) {
+                                GlassCapsuleActionButton(title: "扫码登录", systemImage: "qrcode") {
+                                    onStartKugouQR()
+                                }
+                                if player.accounts.kugou.loggedIn {
+                                    GlassCapsuleActionButton(title: "退出", foreground: .red) {
+                                        Task {
+                                            await player.logoutKugou()
+                                            alertMessage = "已退出酷狗概念版账号"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        TextField("粘贴 token=...; userid=...", text: $kugouCredInput)
+                            .textFieldStyle(.roundedBorder)
+                            .textInputAutocapitalization(.never)
+                        GlassCapsuleActionButton(title: "绑定") {
+                            let c = kugouCredInput
+                            Task {
+                                let info = await player.saveKugouCredentials(c)
+                                kugouCredInput = ""
+                                alertMessage = info.loggedIn ? "酷狗概念版登录成功：\(info.nickname)" : info.message
+                            }
+                        }
+                    }
+
+                    if player.accounts.kugou.loggedIn {
+                        Toggle("点喜欢自动同步到酷狗概念版", isOn: Binding(
+                            get: { player.favoriteCoordinator.isSyncEnabled(for: .kugou) },
+                            set: { player.favoriteCoordinator.setSyncEnabled($0, for: .kugou) }
+                        ))
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("其他音源与账号")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

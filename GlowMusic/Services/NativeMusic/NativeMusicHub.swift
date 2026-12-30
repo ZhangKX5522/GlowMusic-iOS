@@ -119,14 +119,20 @@ actor NativeMusicHub {
         return nil
     }
 
-    /// 给真机 Apple Music 联动曲目与资料库收藏补全高清专辑封面 URL（同曲并发去重 + 失败冷却 + 仅查单曲）
-    func lookupItunesArtworkUrl(title: String, artist: String, storefront: StorefrontCode) async -> String? {
+    /// 给真机 Apple Music 联动曲目与资料库收藏补全高清专辑封面 URL（同曲并发去重 + 失败冷却 + 仅查单曲，遵循已启用音源策略）
+    func lookupItunesArtworkUrl(
+        title: String,
+        artist: String,
+        storefront: StorefrontCode,
+        enabledBackends: Set<String> = ["netease"]
+    ) async -> String? {
         let normTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let normArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
         let q = "\(normTitle) \(normArtist)".trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return nil }
 
-        let lookupKey = "\(storefront.rawValue)|\(normTitle.lowercased())|\(normArtist.lowercased())"
+        let sortedBackends = enabledBackends.sorted().joined(separator: ",")
+        let lookupKey = "\(storefront.rawValue)|\(sortedBackends)|\(normTitle.lowercased())|\(normArtist.lowercased())"
         if let failedAt = failedArtworkLookupAt[lookupKey],
            Date().timeIntervalSince(failedAt) < Self.artworkLookupFailureCooldownSec {
             return nil
@@ -136,20 +142,26 @@ actor NativeMusicHub {
         }
 
         let task = Task<String?, Never> {
-            if let hit = await self.lookupItunesTrack(title: normTitle, artist: normArtist, storefront: storefront),
-               !hit.artworkUrl.isEmpty {
-                return hit.artworkUrl
+            // 网易云为主源时优先使用网易云补图，避免未开启 Apple/QQ 时产生多余平台请求
+            if enabledBackends.contains("netease") {
+                let ne = await self.netease.searchCatalog(query: q, scope: .songsOnly)
+                if let art = ne.songs?.first(where: { !$0.artworkUrl.isEmpty })?.artworkUrl {
+                    return art
+                }
+                if Task.isCancelled { return nil }
             }
-            if Task.isCancelled { return nil }
-            // iTunes 偶发查不到时，再用网易云/QQ 单曲搜索兜底（每平台 1 请求）
-            let ne = await self.netease.searchCatalog(query: q, scope: .songsOnly)
-            if let art = ne.songs?.first(where: { !$0.artworkUrl.isEmpty })?.artworkUrl {
-                return art
+            if enabledBackends.contains("itunes") {
+                if let hit = await self.lookupItunesTrack(title: normTitle, artist: normArtist, storefront: storefront),
+                   !hit.artworkUrl.isEmpty {
+                    return hit.artworkUrl
+                }
+                if Task.isCancelled { return nil }
             }
-            if Task.isCancelled { return nil }
-            let qqBucket = await self.qq.searchCatalog(query: q, scope: .songsOnly)
-            if let art = qqBucket.songs?.first(where: { !$0.artworkUrl.isEmpty })?.artworkUrl {
-                return art
+            if enabledBackends.contains("qq") {
+                let qqBucket = await self.qq.searchCatalog(query: q, scope: .songsOnly)
+                if let art = qqBucket.songs?.first(where: { !$0.artworkUrl.isEmpty })?.artworkUrl {
+                    return art
+                }
             }
             return nil
         }
@@ -467,22 +479,25 @@ actor NativeMusicHub {
         qqQuality: QQQuality,
         kugouQuality: KugouQuality = .flac,
         allowFallback: Bool = true,
-        skipOriginal: Bool = false
+        skipOriginal: Bool = false,
+        enabledBackends: Set<String> = ["netease"]
     ) async -> ResolvedDirectPlayback? {
         if Task.isCancelled { return nil }
 
-        // 1. 优先尝试原平台直连（暂存首次试听流，跨源救场失败直接复用，不再重复请求原平台）
+        // 1. 优先尝试原平台直连（暂存首次试听流，跨源救场仅允许已启用音源，避免未开启 QQ/酷狗时产生多余流量与功耗）
         if track.backend == "netease" {
             let direct = skipOriginal ? nil : await netease.resolveStream(rawSongId: track.rawId, quality: neteaseQuality)
             if let direct, !direct.isTrial {
                 return wrap(direct, fallbackUsed: false, reason: nil)
             }
             if Task.isCancelled { return nil }
-            if allowFallback, let cross = await resolveCrossPlatformMatch(track: track, target: "qq", neQuality: neteaseQuality, qqQuality: qqQuality, kgQuality: kugouQuality) {
+            if allowFallback, enabledBackends.contains("qq"),
+               let cross = await resolveCrossPlatformMatch(track: track, target: "qq", neQuality: neteaseQuality, qqQuality: qqQuality, kgQuality: kugouQuality) {
                 return wrap(cross, fallbackUsed: true, reason: "网易云受限，已手机直连切换 QQ 音乐音源")
             }
             if Task.isCancelled { return nil }
-            if allowFallback, let cross = await resolveCrossPlatformMatch(track: track, target: "kugou", neQuality: neteaseQuality, qqQuality: qqQuality, kgQuality: kugouQuality),
+            if allowFallback, enabledBackends.contains("kugou"),
+               let cross = await resolveCrossPlatformMatch(track: track, target: "kugou", neQuality: neteaseQuality, qqQuality: qqQuality, kgQuality: kugouQuality),
                !cross.isTrial {
                 return wrap(cross, fallbackUsed: true, reason: "网易云受限，已手机直连切换酷狗概念版音源")
             }
@@ -497,12 +512,14 @@ actor NativeMusicHub {
                 return wrap(direct, fallbackUsed: false, reason: nil)
             }
             if Task.isCancelled { return nil }
-            if allowFallback, let cross = await resolveCrossPlatformMatch(track: track, target: "kugou", neQuality: neteaseQuality, qqQuality: qqQuality, kgQuality: kugouQuality),
+            if allowFallback, enabledBackends.contains("kugou"),
+               let cross = await resolveCrossPlatformMatch(track: track, target: "kugou", neQuality: neteaseQuality, qqQuality: qqQuality, kgQuality: kugouQuality),
                !cross.isTrial {
                 return wrap(cross, fallbackUsed: true, reason: "QQ 音乐受限，已手机直连切换酷狗概念版音源")
             }
             if Task.isCancelled { return nil }
-            if allowFallback, let cross = await resolveCrossPlatformMatch(track: track, target: "netease", neQuality: neteaseQuality, qqQuality: qqQuality, kgQuality: kugouQuality) {
+            if allowFallback, enabledBackends.contains("netease"),
+               let cross = await resolveCrossPlatformMatch(track: track, target: "netease", neQuality: neteaseQuality, qqQuality: qqQuality, kgQuality: kugouQuality) {
                 return wrap(cross, fallbackUsed: true, reason: "QQ 音乐受限，已手机直连切换网易云音源")
             }
             return nil
@@ -514,11 +531,13 @@ actor NativeMusicHub {
                 return wrap(direct, fallbackUsed: false, reason: nil)
             }
             if Task.isCancelled { return nil }
-            if allowFallback, let cross = await resolveCrossPlatformMatch(track: track, target: "qq", neQuality: neteaseQuality, qqQuality: qqQuality, kgQuality: kugouQuality) {
+            if allowFallback, enabledBackends.contains("qq"),
+               let cross = await resolveCrossPlatformMatch(track: track, target: "qq", neQuality: neteaseQuality, qqQuality: qqQuality, kgQuality: kugouQuality) {
                 return wrap(cross, fallbackUsed: true, reason: "酷狗概念版受限，已切换 QQ 音乐音源")
             }
             if Task.isCancelled { return nil }
-            if allowFallback, let cross = await resolveCrossPlatformMatch(track: track, target: "netease", neQuality: neteaseQuality, qqQuality: qqQuality, kgQuality: kugouQuality) {
+            if allowFallback, enabledBackends.contains("netease"),
+               let cross = await resolveCrossPlatformMatch(track: track, target: "netease", neQuality: neteaseQuality, qqQuality: qqQuality, kgQuality: kugouQuality) {
                 return wrap(cross, fallbackUsed: true, reason: "酷狗概念版受限，已切换网易云音源")
             }
             if let trial = direct {
@@ -527,19 +546,22 @@ actor NativeMusicHub {
             return nil
         }
 
-        // 2. iTunes / Apple Music 曲目：尝试自动匹配网易云 / QQ / 酷狗概念版完整可播音源
+        // 2. iTunes / Apple Music 曲目：仅在已启用的国内音源中自动匹配完整可播音源
         if allowFallback {
             if Task.isCancelled { return nil }
-            if let neHit = await resolveCrossPlatformMatch(track: track, target: "netease", neQuality: neteaseQuality, qqQuality: qqQuality, kgQuality: kugouQuality),
+            if enabledBackends.contains("netease"),
+               let neHit = await resolveCrossPlatformMatch(track: track, target: "netease", neQuality: neteaseQuality, qqQuality: qqQuality, kgQuality: kugouQuality),
                !neHit.isTrial {
                 return wrap(neHit, fallbackUsed: true, reason: "已自动匹配网易云完整音源播放")
             }
             if Task.isCancelled { return nil }
-            if let qqHit = await resolveCrossPlatformMatch(track: track, target: "qq", neQuality: neteaseQuality, qqQuality: qqQuality, kgQuality: kugouQuality) {
+            if enabledBackends.contains("qq"),
+               let qqHit = await resolveCrossPlatformMatch(track: track, target: "qq", neQuality: neteaseQuality, qqQuality: qqQuality, kgQuality: kugouQuality) {
                 return wrap(qqHit, fallbackUsed: true, reason: "已自动匹配 QQ 音乐完整音源播放")
             }
             if Task.isCancelled { return nil }
-            if let kgHit = await resolveCrossPlatformMatch(track: track, target: "kugou", neQuality: neteaseQuality, qqQuality: qqQuality, kgQuality: kugouQuality),
+            if enabledBackends.contains("kugou"),
+               let kgHit = await resolveCrossPlatformMatch(track: track, target: "kugou", neQuality: neteaseQuality, qqQuality: qqQuality, kgQuality: kugouQuality),
                !kgHit.isTrial {
                 return wrap(kgHit, fallbackUsed: true, reason: "已自动匹配酷狗概念版完整音源播放")
             }

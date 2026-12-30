@@ -24,12 +24,26 @@ struct SearchView: View {
     }
 
     @State private var query: String = ""
-    @State private var browsePlatform: BrowsePlatformFilter = .all
-    @State private var sourceFilter: SearchSourceFilter = .all
+    @State private var searchDomain: SearchContentDomain = .music
+    @State private var browsePlatform: BrowsePlatformFilter = .netease
+    @State private var sourceFilter: SearchSourceFilter = .netease
     @State private var searchResult: CatalogSearchResult?
+    @State private var podcastSearchResult: PodcastSearchResult?
     @State private var isSearching: Bool = false
+
+    private enum SearchContentDomain: String, CaseIterable, Identifiable {
+        case music, podcast
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .music: return "音乐"
+            case .podcast: return "播客"
+            }
+        }
+    }
     @State private var searchError: String?
     @State private var showSettingsSheet: Bool = false
+    @State private var addToPlaylistTracks: [TrackItem]? = nil
     @State private var searchTask: Task<Void, Never>?
     @State private var skipNextDebouncedSearch: Bool = false
     /// 统一请求代次：防抖等待与在途网络共享同一递增 ID，任何输入变化/退格/切区都会立即作废旧任务
@@ -42,16 +56,23 @@ struct SearchView: View {
     @State private var detailWidth: CGFloat = 760
 
     private enum BrowsePlatformFilter: String, CaseIterable, Identifiable {
-        case all, netease, qq, kugou
+        case netease, qq, kugou
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .all: return "全部"
             case .netease: return "网易云"
             case .qq: return "QQ 音乐"
             case .kugou: return "酷狗"
             }
         }
+    }
+
+    private var availableBrowsePlatforms: [BrowsePlatformFilter] {
+        player.sourcePolicy.enabledCatalogBackends.compactMap { BrowsePlatformFilter(rawValue: $0) }
+    }
+
+    private var availableSearchFilters: [SearchSourceFilter] {
+        player.sourcePolicy.enabledSearchFilters
     }
 
     private var chartGridColumns: [GridItem] {
@@ -85,58 +106,83 @@ struct SearchView: View {
         [Color(hex: "#263238"), Color(hex: "#10171B")],
     ]
 
-    /// 当曲库尚未返回榜单时提供的三平台官方默认榜单卡片（点开直接手机直连拉取真实歌单）
+    /// 当曲库尚未返回榜单时提供的默认榜单卡片（严格遵循已启用音源策略，默认仅展示网易云官方榜）
     private var allCharts: [CatalogCard] {
-        if !player.officialCharts.isEmpty {
-            return player.officialCharts
+        let enabled = Set(player.sourcePolicy.enabledCatalogBackends)
+        let loaded = player.officialCharts.filter { enabled.contains($0.backend) }
+        if !loaded.isEmpty {
+            return loaded
         }
-        return [
+        let defaults: [CatalogCard] = [
             CatalogCard(id: "19723756", kind: "ne-playlist", backend: "netease", title: "飙升榜", subtitle: "网易云官方 · 每日更新", badge: "网易云", artworkUrl: ""),
-            CatalogCard(id: "26", kind: "qq-toplist", backend: "qq", title: "QQ 巅峰热歌榜", subtitle: "QQ 音乐官方 · 每日更新", badge: "QQ 音乐", artworkUrl: ""),
-            CatalogCard(id: "8888", kind: "kg-toplist", backend: "kugou", title: "酷狗 TOP500", subtitle: "酷狗官方 · 每日更新", badge: "酷狗榜", artworkUrl: ""),
             CatalogCard(id: "3778678", kind: "ne-playlist", backend: "netease", title: "热歌榜", subtitle: "网易云官方 · 热门单曲", badge: "网易云", artworkUrl: ""),
-            CatalogCard(id: "4", kind: "qq-toplist", backend: "qq", title: "流行指数榜", subtitle: "QQ 音乐官方 · 热度飙升", badge: "QQ 音乐", artworkUrl: ""),
-            CatalogCard(id: "6666", kind: "kg-toplist", backend: "kugou", title: "酷狗 飙升榜", subtitle: "酷狗官方 · 实时蹿升", badge: "酷狗榜", artworkUrl: ""),
             CatalogCard(id: "3779629", kind: "ne-playlist", backend: "netease", title: "新歌榜", subtitle: "网易云官方 · 新歌速递", badge: "网易云", artworkUrl: ""),
-            CatalogCard(id: "27", kind: "qq-toplist", backend: "qq", title: "QQ 巅峰新歌榜", subtitle: "QQ 音乐官方 · 新歌首发", badge: "QQ 音乐", artworkUrl: ""),
-            CatalogCard(id: "31308", kind: "kg-toplist", backend: "kugou", title: "酷狗 内地榜", subtitle: "酷狗官方 · 华语热歌", badge: "酷狗榜", artworkUrl: ""),
             CatalogCard(id: "2884035", kind: "ne-playlist", backend: "netease", title: "原创榜", subtitle: "网易云官方 · 原创音乐", badge: "网易云", artworkUrl: ""),
+            CatalogCard(id: "26", kind: "qq-toplist", backend: "qq", title: "QQ 巅峰热歌榜", subtitle: "QQ 音乐官方 · 每日更新", badge: "QQ 音乐", artworkUrl: ""),
+            CatalogCard(id: "4", kind: "qq-toplist", backend: "qq", title: "流行指数榜", subtitle: "QQ 音乐官方 · 热度飙升", badge: "QQ 音乐", artworkUrl: ""),
+            CatalogCard(id: "27", kind: "qq-toplist", backend: "qq", title: "QQ 巅峰新歌榜", subtitle: "QQ 音乐官方 · 新歌首发", badge: "QQ 音乐", artworkUrl: ""),
+            CatalogCard(id: "8888", kind: "kg-toplist", backend: "kugou", title: "酷狗 TOP500", subtitle: "酷狗官方 · 每日更新", badge: "酷狗榜", artworkUrl: ""),
+            CatalogCard(id: "6666", kind: "kg-toplist", backend: "kugou", title: "酷狗 飙升榜", subtitle: "酷狗官方 · 实时蹿升", badge: "酷狗榜", artworkUrl: ""),
+            CatalogCard(id: "31308", kind: "kg-toplist", backend: "kugou", title: "酷狗 内地榜", subtitle: "酷狗官方 · 华语热歌", badge: "酷狗榜", artworkUrl: ""),
         ]
+        return defaults.filter { enabled.contains($0.backend) }
     }
 
     private var displayedCharts: [CatalogCard] {
-        switch browsePlatform {
-        case .all: return allCharts
-        case .netease: return allCharts.filter { $0.backend == "netease" }
-        case .qq: return allCharts.filter { $0.backend == "qq" }
-        case .kugou: return allCharts.filter { $0.backend == "kugou" }
-        }
+        let target = availableBrowsePlatforms.contains(browsePlatform) ? browsePlatform : .netease
+        return allCharts.filter { $0.backend == target.rawValue }
     }
 
     private var displayedRecommendedPlaylists: [CatalogCard] {
-        switch browsePlatform {
-        case .all: return player.recommendedPlaylists
-        case .netease: return player.recommendedPlaylists.filter { $0.backend == "netease" }
-        case .qq: return player.recommendedPlaylists.filter { $0.backend == "qq" }
-        case .kugou: return player.recommendedPlaylists.filter { $0.backend == "kugou" }
-        }
+        let target = availableBrowsePlatforms.contains(browsePlatform) ? browsePlatform : .netease
+        return player.recommendedPlaylists.filter { $0.backend == target.rawValue }
     }
 
     var body: some View {
         NavigationStack(path: $navPath) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
+                    // 音乐 / 播客双模切换
+                    HStack(spacing: 10) {
+                        ForEach(SearchContentDomain.allCases) { domain in
+                            GlassFilterChip(title: domain.label, isSelected: searchDomain == domain) {
+                                guard searchDomain != domain else { return }
+                                searchDomain = domain
+                                let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if domain == .podcast {
+                                    if trimmed.isEmpty {
+                                        Task { await player.loadPodcastHome() }
+                                    } else {
+                                        triggerSearch(immediate: true, force: true)
+                                    }
+                                } else if !trimmed.isEmpty {
+                                    triggerSearch(immediate: true, force: false)
+                                }
+                            }
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, horizontalPad)
+
                     if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         if !player.searchHistory.isEmpty {
                             recentSearchesSection
                         }
-                        browsePlatformFilterBar
-                        if !displayedRecommendedPlaylists.isEmpty {
-                            recommendedPlaylistsSection
+                        if searchDomain == .music {
+                            browsePlatformFilterBar
+                            if !displayedRecommendedPlaylists.isEmpty {
+                                recommendedPlaylistsSection
+                            }
+                            officialChartsGrid
+                        } else {
+                            podcastBrowseSection
                         }
-                        officialChartsGrid
                     } else {
-                        searchResultsSection
+                        if searchDomain == .music {
+                            searchResultsSection
+                        } else {
+                            podcastSearchResultsSection
+                        }
                     }
                 }
                 .padding(.top, 10)
@@ -207,7 +253,7 @@ struct SearchView: View {
             .modifier(CompactSearchableModifier(
                 isEnabled: !isRegularWidth,
                 query: $query,
-                prompt: "歌曲、艺人、歌单",
+                prompt: searchDomain == .podcast ? "搜索网易云播客节目或单集声音" : "歌曲、艺人、歌单",
                 onSubmit: handleSearchSubmit
             ))
             .onChange(of: query) { _, _ in
@@ -222,8 +268,28 @@ struct SearchView: View {
                 guard !trimmed.isEmpty else { return }
                 triggerSearch(immediate: true, force: true)
             }
+            .onChange(of: player.sourcePolicy) { _, _ in
+                if !availableBrowsePlatforms.contains(browsePlatform) {
+                    browsePlatform = .netease
+                }
+                if !availableSearchFilters.contains(sourceFilter) {
+                    sourceFilter = .netease
+                    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty {
+                        triggerSearch(immediate: true, force: false)
+                    }
+                }
+            }
             .sheet(isPresented: $showSettingsSheet) {
                 SettingsSheetView()
+            }
+            .sheet(isPresented: Binding(
+                get: { addToPlaylistTracks != nil },
+                set: { if !$0 { addToPlaylistTracks = nil } }
+            )) {
+                if let items = addToPlaylistTracks {
+                    AddToPlaylistSheet(tracks: items)
+                }
             }
             #if DEBUG
             .onAppear {
@@ -285,21 +351,27 @@ struct SearchView: View {
         navPath.append(target)
     }
 
-    // MARK: - 浏览区平台筛选 + 精选歌单（含酷狗歌单）
+    // MARK: - 浏览区平台筛选 + 精选歌单（仅开启其他音源时展示切换栏，默认单源网易云）
 
+    @ViewBuilder
     private var browsePlatformFilterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                ForEach(BrowsePlatformFilter.allCases) { item in
-                    GlassFilterChip(title: item.label, isSelected: browsePlatform == item) {
-                        browsePlatform = item
+        if availableBrowsePlatforms.count > 1 {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(availableBrowsePlatforms) { item in
+                        GlassFilterChip(title: item.label, isSelected: browsePlatform == item) {
+                            browsePlatform = item
+                            if player.officialCharts.filter({ $0.backend == item.rawValue }).isEmpty {
+                                Task { await player.loadCatalogAndCharts(for: item.rawValue) }
+                            }
+                        }
                     }
                 }
+                .padding(.horizontal, horizontalPad)
+                .padding(.vertical, 2)
             }
-            .padding(.horizontal, horizontalPad)
-            .padding(.vertical, 2)
+            .scrollClipDisabled()
         }
-        .scrollClipDisabled()
     }
 
     private var recommendedPlaylistsSection: some View {
@@ -309,7 +381,7 @@ struct SearchView: View {
                 Text("精选歌单")
                     .font(.title3.bold())
                 Spacer()
-                Text(browsePlatform == .all ? "网易云 · QQ · 酷狗" : browsePlatform.label)
+                Text(browsePlatform.label)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -537,6 +609,148 @@ struct SearchView: View {
             }
     }
 
+    // MARK: - 网易云播客空态浏览与播客搜索结果
+
+    @ViewBuilder
+    private var podcastBrowseSection: some View {
+        let cardSide: CGFloat = isRegularWidth ? 168 : 142
+        if player.isLoadingPodcasts && player.podcastHomeSections.isEmpty {
+            HStack {
+                Spacer()
+                ProgressView("正在加载热门播客...")
+                Spacer()
+            }
+            .padding(.vertical, 28)
+        } else if player.podcastHomeSections.isEmpty {
+            VStack(spacing: 12) {
+                Text("输入关键词搜索网易云播客节目与声音单集")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                GlassCapsuleActionButton(title: "加载推荐播客", systemImage: "arrow.clockwise") {
+                    Task { await player.loadPodcastHome(force: true) }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 24)
+        } else {
+            ForEach(player.podcastHomeSections) { sec in
+                if !sec.shows.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(sec.title)
+                            .font(.title3.bold())
+                            .padding(.horizontal, horizontalPad)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: 14) {
+                                ForEach(sec.shows.prefix(12)) { show in
+                                    NavigationLink(value: CatalogRouteTarget.podcastShow(show)) {
+                                        VStack(alignment: .leading, spacing: 6) {
+                                            ArtworkImageView(urlString: show.coverUrl, cornerRadius: 12, bridgeBaseURL: player.bridgeBaseURL)
+                                                .frame(width: cardSide, height: cardSide)
+                                            Text(show.name)
+                                                .font(.subheadline.weight(.medium))
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(1)
+                                            Text(show.hostName)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                        .frame(width: cardSide, alignment: .leading)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, horizontalPad)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var podcastSearchResultsSection: some View {
+        let res = podcastSearchResult
+        let shows = res?.shows ?? []
+        let episodes = res?.episodes ?? []
+
+        if isSearching && shows.isEmpty && episodes.isEmpty {
+            HStack {
+                Spacer()
+                ProgressView("正在搜索网易云播客…")
+                Spacer()
+            }
+            .padding(.top, 28)
+        } else if let res, !res.succeeded && shows.isEmpty && episodes.isEmpty {
+            VStack(spacing: 12) {
+                Text(res.errorMessage ?? "播客搜索失败，请检查网络后重试")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                GlassCapsuleActionButton(title: "重试搜索", systemImage: "arrow.clockwise") {
+                    triggerSearch(immediate: true, force: true)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 24)
+        } else if shows.isEmpty && episodes.isEmpty {
+            Text("没有找到匹配的播客节目或单集声音")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 32)
+        } else {
+            VStack(alignment: .leading, spacing: 18) {
+                if !shows.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("播客节目（\(shows.count)）")
+                            .font(.headline)
+                            .padding(.horizontal, horizontalPad)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: 14) {
+                                ForEach(shows) { show in
+                                    NavigationLink(value: CatalogRouteTarget.podcastShow(show)) {
+                                        VStack(alignment: .leading, spacing: 6) {
+                                            ArtworkImageView(urlString: show.coverUrl, cornerRadius: 12, bridgeBaseURL: player.bridgeBaseURL)
+                                                .frame(width: 132, height: 132)
+                                            Text(show.name)
+                                                .font(.subheadline.weight(.medium))
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(1)
+                                            Text("\(show.hostName)\(show.programCount > 0 ? " · \(show.programCount) 期" : "")")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                        .frame(width: 132, alignment: .leading)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, horizontalPad)
+                        }
+                    }
+                }
+
+                if !episodes.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("单集声音（\(episodes.count)）")
+                            .font(.headline)
+                            .padding(.horizontal, horizontalPad)
+                            .padding(.bottom, 6)
+
+                        ForEach(Array(episodes.enumerated()), id: \.element.id) { idx, ep in
+                            searchTrackRow(track: ep, index: idx, allSongs: episodes)
+                                .padding(.horizontal, horizontalPad)
+                            if idx < episodes.count - 1 {
+                                Divider().padding(.leading, horizontalPad + 66)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: - 聚合搜索结果
 
     private var searchResultsSection: some View {
@@ -549,32 +763,34 @@ struct SearchView: View {
         let succeededForCurrent = loadedPlatforms.intersection(needed)
 
         return VStack(alignment: .leading, spacing: 14) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(SearchSourceFilter.allCases) { filter in
-                        GlassFilterChip(title: filter.label, isSelected: sourceFilter == filter) {
-                            sourceFilter = filter
-                            let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-                            if !trimmed.isEmpty {
-                                if searchResult != nil {
-                                    player.recordSearchHistory(trimmed)
-                                }
-                                // 若目标平台尚未拉取，按需增量补查缺失来源；已拉取的来源本地零延迟秒切
-                                let targetSet = targetPlatforms(for: filter)
-                                let ctxKey = currentSearchContextKey(for: trimmed)
-                                let needsFetch = (ctxKey != activeContextKey)
-                                    || targetSet.contains(where: { !loadedPlatforms.contains($0) && !pendingPlatforms.contains($0) })
-                                if needsFetch {
-                                    triggerSearch(immediate: true, force: false)
+            if availableSearchFilters.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(availableSearchFilters) { filter in
+                            GlassFilterChip(title: filter.label, isSelected: sourceFilter == filter) {
+                                sourceFilter = filter
+                                let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if !trimmed.isEmpty {
+                                    if searchResult != nil {
+                                        player.recordSearchHistory(trimmed)
+                                    }
+                                    // 若目标平台尚未拉取，按需增量补查该单平台；已拉取的来源本地零延迟秒切
+                                    let targetSet = targetPlatforms(for: filter)
+                                    let ctxKey = currentSearchContextKey(for: trimmed)
+                                    let needsFetch = (ctxKey != activeContextKey)
+                                        || targetSet.contains(where: { !loadedPlatforms.contains($0) && !pendingPlatforms.contains($0) })
+                                    if needsFetch {
+                                        triggerSearch(immediate: true, force: false)
+                                    }
                                 }
                             }
                         }
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 2)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 2)
+                .scrollClipDisabled()
             }
-            .scrollClipDisabled()
 
             if hasVisibleContent {
                 if !remainingPending.isEmpty || !failedForCurrent.isEmpty {
@@ -864,7 +1080,17 @@ struct SearchView: View {
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                         HStack(spacing: 5) {
-                            Text("歌曲 · \(track.artist)")
+                            let subtitleText: String = {
+                                if track.isPodcastEpisode {
+                                    let host = track.podcastShowName ?? track.artist
+                                    if track.durationSec > 0 {
+                                        return "\(host) · \(formatTimeCode(track.durationSec))"
+                                    }
+                                    return host
+                                }
+                                return "歌曲 · \(track.artist)"
+                            }()
+                            Text(subtitleText)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -884,6 +1110,16 @@ struct SearchView: View {
             .contextMenu {
                 LocalLibraryAction(track: track)
                 Button {
+                    addToPlaylistTracks = [track]
+                } label: {
+                    Label("添加到播放列表", systemImage: "text.badge.plus")
+                }
+                Button {
+                    player.enqueueBatchDownload([track], sourceGroupTitle: track.podcastShowName ?? track.album)
+                } label: {
+                    Label(player.downloads.isDownloaded(track) ? "已离线下载" : "下载到本地", systemImage: "arrow.down.circle")
+                }
+                Button {
                     _ = player.toggleTrackFavorite(track)
                 } label: {
                     Label(fav ? "取消喜欢" : "喜欢", systemImage: fav ? "star.slash" : "star.fill")
@@ -900,6 +1136,10 @@ struct SearchView: View {
                         Label("前往专辑", systemImage: "square.stack")
                     }
                 }
+            }
+
+            if track.isPodcastEpisode {
+                TrackDownloadStatusButton(track: track, sourceGroupTitle: track.podcastShowName)
             }
 
             ListRowCircleIconButton(
@@ -921,7 +1161,8 @@ struct SearchView: View {
     }
 
     private func targetPlatforms(for filter: SearchSourceFilter) -> [SearchSourceFilter] {
-        filter == .all ? SearchSourceFilter.concretePlatforms : [filter]
+        let active = availableSearchFilters.contains(filter) ? filter : .netease
+        return active == .all ? availableSearchFilters : [active]
     }
 
     private func applyProgressiveUpdate(_ update: CatalogSearchSourceUpdate) {
@@ -987,11 +1228,34 @@ struct SearchView: View {
         guard !trimmed.isEmpty else {
             activeContextKey = ""
             searchResult = nil
+            podcastSearchResult = nil
             searchError = nil
             loadedPlatforms.removeAll()
             failedPlatforms.removeAll()
             pendingPlatforms.removeAll()
             isSearching = false
+            return
+        }
+
+        // 播客模式：直连网易云播客节目 + 单集声音接口，零其他音源流量
+        if searchDomain == .podcast {
+            if immediate {
+                podcastSearchResult = nil
+                searchError = nil
+                isSearching = true
+            }
+            searchTask = Task {
+                if !immediate {
+                    try? await Task.sleep(for: .milliseconds(350))
+                }
+                guard !Task.isCancelled, activeQueryID == requestID else { return }
+                isSearching = true
+                let res = await player.searchPodcasts(query: trimmed)
+                guard !Task.isCancelled, activeQueryID == requestID else { return }
+                podcastSearchResult = res
+                searchError = res.errorMessage
+                isSearching = false
+            }
             return
         }
 

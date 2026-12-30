@@ -11,9 +11,9 @@ import UIKit
 actor NativeNeteaseService {
     static let shared = NativeNeteaseService()
 
-    private static let referer = "https://music.163.com/"
-    private static let baseCookie = "os=pc; appver=3.0.18.203152; channel=netease"
-    private static let defaultUA =
+    static let referer = "https://music.163.com/"
+    static let baseCookie = "os=pc; appver=3.0.18.203152; channel=netease"
+    static let defaultUA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     private static let placeholderPicId = "5639395138885805"
     private static let cookieDefaultsKey = "glowmusic.nativeNeteaseCookie.v1"
@@ -606,7 +606,7 @@ actor NativeNeteaseService {
         return songs.compactMap { Self.parseSong($0) }
     }
 
-    private func fetchJSONResult(
+    func fetchJSONResult(
         _ urlStr: String,
         method: String = "GET",
         form: [(String, String)]? = nil,
@@ -1126,7 +1126,7 @@ actor NativeNeteaseService {
         return true
     }
 
-    private static func extractCsrfToken(from cookie: String) -> String {
+    static func extractCsrfToken(from cookie: String) -> String {
         for seg in cookie.split(separator: ";") {
             let trimmed = seg.trimmingCharacters(in: .whitespaces)
             if trimmed.lowercased().hasPrefix("__csrf="),
@@ -1147,6 +1147,8 @@ actor NativeNeteaseService {
         var isTrial: Bool
         var headers: [String: String]
         var backupUrls: [URL] = []
+        var expectedSizeBytes: Int64? = nil
+        var fee: Int? = nil
     }
 
     func resolveStream(rawSongId: String, quality: NetEaseQuality) async -> DirectStream? {
@@ -1185,6 +1187,8 @@ actor NativeNeteaseService {
                 guard let url = URL(string: httpsStr) else { continue }
 
                 let br = (first["br"] as? Int) ?? Int((first["br"] as? Double) ?? 128000)
+                let sizeVal = (first["size"] as? Int64) ?? Int64((first["size"] as? Int) ?? 0)
+                let feeVal = first["fee"] as? Int
                 let ext = ((first["type"] as? String)?.lowercased()).flatMap { $0.isEmpty ? nil : $0 } ?? encodeType
                 let isTrial = (first["freeTrialInfo"] != nil && !(first["freeTrialInfo"] is NSNull))
                 let baseLabel: String
@@ -1206,7 +1210,9 @@ actor NativeNeteaseService {
                         "User-Agent": Self.defaultUA,
                         "Referer": Self.referer,
                         "Cookie": cookieHeader,
-                    ]
+                    ],
+                    expectedSizeBytes: sizeVal > 0 ? sizeVal : nil,
+                    fee: feeVal
                 )
             }
         }
@@ -1215,7 +1221,7 @@ actor NativeNeteaseService {
 
     // MARK: - Private HTTP & Parsing Helpers
 
-    private func fetchJSON(
+    func fetchJSON(
         _ urlString: String,
         method: String = "GET",
         form: [(String, String)]? = nil,
@@ -1251,7 +1257,7 @@ actor NativeNeteaseService {
         return obj
     }
 
-    private static func upgradeCover(_ raw: String, dim: Int) -> String {
+    static func upgradeCover(_ raw: String, dim: Int) -> String {
         let u = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !u.isEmpty, !u.contains(placeholderPicId) else { return "" }
         let https: String
