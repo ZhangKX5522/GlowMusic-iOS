@@ -1,0 +1,97 @@
+{
+  "module": {
+    "name": "entry",
+    "type": "entry",
+    "description": "$string:module_desc",
+    "mainElement": "LumiaAbility",
+    "deviceTypes": [
+      "phone",
+      "tablet",
+      "2in1"
+    ],
+    "deliveryWithInstall": true,
+    "installationFree": false,
+    "pages": "$profile:main_pages",
+    "requestPermissions": [
+      {
+        "name": "ohos.permission.INTERNET"
+      },
+      {
+        "name": "ohos.permission.GET_NETWORK_INFO"
+      },
+      {
+        "name": "ohos.permission.GET_WIFI_INFO"
+      },
+      {
+        "name": "ohos.permission.KEEP_BACKGROUND_RUNNING"
+      },
+      {
+        "name": "ohos.permission.VIBRATE"
+      }
+    ],
+    "abilities": [
+      {
+        "name": "LumiaAbility",
+        "srcEntry": "./ets/entryability/LumiaAbility.ets",
+        "description": "$string:LumiaAbility_desc",
+        "icon": "$media:app_icon",
+        "label": "$string:LumiaAbility_label",
+        "startWindowIcon": "$media:start_window_icon",
+        "startWindowBackground": "$color:start_window_background",
+        "exported": true,
+        "launchType": "singleton",
+        "backgroundModes": [
+          "audioPlayback",
+          "dataTransfer"
+        ],
+        "skills": [
+          {
+            "entities": [
+              "entity.system.home"
+            ],
+            "actions": [
+              "ohos.want.action.home"
+            ]
+          },
+          {
+            "actions": [
+              "ohos.want.action.viewData"
+            ],
+            "uris": [
+              {
+                "scheme": "file",
+                "type": "audio/mpeg",
+                "linkFeature": "FileOpen"
+              },
+              {
+                "scheme": "file",
+                "type": "audio/mp4",
+                "linkFeature": "FileOpen"
+              },
+              {
+                "scheme": "file",
+                "type": "audio/flac",
+                "linkFeature": "FileOpen"
+              },
+              {
+                "scheme": "file",
+                "type": "audio/wav",
+                "linkFeature": "FileOpen"
+              },
+              {
+                "scheme": "file",
+                "type": "audio/aac",
+                "linkFeature": "FileOpen"
+              },
+              {
+                "scheme": "file",
+                "type": "audio/ogg",
+                "linkFeature": "FileOpen"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

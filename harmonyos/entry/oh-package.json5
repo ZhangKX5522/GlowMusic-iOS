@@ -1,0 +1,12 @@
+{
+  "name": "entry",
+  "version": "4.5.0",
+  "description": "Lumia HarmonyOS main entry HAP.",
+  "main": "",
+  "author": "Lumia",
+  "license": "MIT",
+  "dependencies": {
+    "lumia_core": "file:../common/core",
+    "lumia_ui": "file:../features/ui"
+  }
+}

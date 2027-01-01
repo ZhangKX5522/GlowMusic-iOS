@@ -1,0 +1,16 @@
+{
+  "color": [
+    { "name": "lumia_accent", "value": "#FF3B56" },
+    { "name": "lumia_page_bg", "value": "#0B0B0F" },
+    { "name": "lumia_card_bg", "value": "#18181F" },
+    { "name": "lumia_grouped_row_bg", "value": "#18181F" },
+    { "name": "lumia_divider", "value": "#1AFFFFFF" },
+    { "name": "lumia_text_primary", "value": "#F5F5F7" },
+    { "name": "lumia_text_secondary", "value": "#9E9EA7" },
+    { "name": "lumia_text_tertiary", "value": "#6E6E78" },
+    { "name": "lumia_chip_bg", "value": "#1AFFFFFF" },
+    { "name": "lumia_chip_border", "value": "#24FFFFFF" },
+    { "name": "lumia_mini_bar_bg", "value": "#E61B1B22" },
+    { "name": "lumia_row_btn_bg", "value": "#16FFFFFF" }
+  ]
+}

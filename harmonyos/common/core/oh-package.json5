@@ -1,0 +1,9 @@
+{
+  "name": "lumia_core",
+  "version": "4.5.0",
+  "description": "Lumia HarmonyOS core models, atomic storage, audio engine and coordinators.",
+  "main": "Index.ets",
+  "author": "Lumia",
+  "license": "MIT",
+  "dependencies": {}
+}

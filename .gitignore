@@ -4,7 +4,7 @@
 .LSOverride
 ._*
 
-# Xcode user data & build outputs
+# Xcode / iOS build outputs
 xcuserdata/
 *.xcuserstate
 *.xcscmblueprint
@@ -21,9 +21,24 @@ dist/
 *.hmap
 *.log
 *.xcresult
-
-# Swift Package Manager
 .swiftpm/
+
+# HarmonyOS / DevEco / Hvigor build outputs
+.hvigor/
+.idea/
+.cxx/
+**/.test/
+**/BuildProfile.ets
+oh_modules/
+**/oh_modules/
+**/build/
+local.properties
+*.hap
+*.hsp
+*.har
+*.app
+*.p7b
+*.csr
 
 # Code signing & certificates
 *.p12

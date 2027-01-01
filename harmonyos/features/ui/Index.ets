@@ -1,0 +1,22 @@
+export const LUMIA_UI_VERSION: string = '4.5.0';
+
+export { LumiaTokens } from './src/main/ets/theme/DesignTokens';
+export { LumiaSymbols } from './src/main/ets/theme/SymbolMap';
+export {
+  ArtworkThumbnail,
+  GlassCapsuleActionButton,
+  GlassFilterChip,
+  ListRowCircleIconButton,
+  UnifiedTrackRow
+} from './src/main/ets/theme/GlassComponents';
+
+export { MiniPlayerBar } from './src/main/ets/player/MiniPlayerBar';
+export { NowPlayingSheet } from './src/main/ets/player/NowPlayingSheet';
+export { QueueSheet } from './src/main/ets/player/QueueSheet';
+
+export { LibraryView } from './src/main/ets/library/LibraryView';
+export { PlaylistsView } from './src/main/ets/playlists/PlaylistsView';
+export { PlaylistDetailView } from './src/main/ets/playlists/PlaylistDetailView';
+export { DiscoverView } from './src/main/ets/discover/DiscoverView';
+export { SearchView } from './src/main/ets/search/SearchView';
+export { SettingsSheet } from './src/main/ets/settings/SettingsSheet';

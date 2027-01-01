@@ -1,0 +1,197 @@
+export const LUMIA_CORE_VERSION: string = '4.5.0';
+
+// Models
+export {
+  AlbumPalette,
+  AlbumProfile,
+  ALL_APP_TABS,
+  ALL_NETEASE_QUALITIES,
+  AppTab,
+  appTabFromIndex,
+  ArtistProfile,
+  BilibiliQuality,
+  CatalogCard,
+  CatalogDetail,
+  CatalogShelf,
+  ChineseScriptMode,
+  CONCRETE_SEARCH_PLATFORMS,
+  DetectedChineseScript,
+  formatTimeMMSS,
+  getAppTabIndex,
+  getAppTabTitle,
+  getBilibiliDashAudioId,
+  getBilibiliQualityLabel,
+  getChineseScriptLabel,
+  getChineseScriptShortLabel,
+  getKugouQualityLabel,
+  getLyricEngineModeLabel,
+  getLyricSourceLabel,
+  getLyricSourceShortLabel,
+  getNetEaseQualityLabel,
+  getNextRepeatMode,
+  getQQQualityLabel,
+  getSearchSourceLabel,
+  getStageRendererLabel,
+  getStageRenderMetrics,
+  getStorefrontLabel,
+  KugouQuality,
+  LyricEngineMode,
+  LyricFormat,
+  LyricSourcePref,
+  NetEaseQuality,
+  parseRepeatMode,
+  PlayerLayout,
+  QQQuality,
+  RepeatMode,
+  SearchEntityScope,
+  SearchSourceFilter,
+  StageRendererBackend,
+  StageRenderMetrics,
+  StageRenderProfile,
+  StorefrontCode,
+  TrackItem,
+  TrackItemData,
+  TrackMediaKind,
+  TrackOrigin,
+  TrackOriginData
+} from './src/main/ets/models/TrackModels';
+
+export {
+  AudioSourcePolicy,
+  AudioSourcePolicyData,
+  getSyncPlatformAccentHex,
+  getSyncPlatformLabel,
+  SyncPlatform
+} from './src/main/ets/models/SourcePolicy';
+
+export {
+  ALL_PLAYLIST_KINDS,
+  ALL_TRACK_SORT_ORDERS,
+  getPlaylistKindLabel,
+  getTrackSortOrderLabel,
+  parsePlaylistKind,
+  parseTrackSortOrder,
+  PlaylistPlaybackSnapshot,
+  PlaylistPlaybackSnapshotData,
+  PlaylistsPersistenceBundle,
+  PlaylistsPersistenceBundleData,
+  ResolvedSavedTrack,
+  TrackSortOrder,
+  UserPlaylist,
+  UserPlaylistData,
+  UserPlaylistKind
+} from './src/main/ets/models/PlaylistModels';
+
+export {
+  PodcastEpisodePage,
+  PodcastHomeSection,
+  PodcastSearchResult,
+  PodcastShow,
+  PodcastShowData
+} from './src/main/ets/models/PodcastModels';
+
+export {
+  DownloadedRecord,
+  DownloadedRecordData,
+  DownloadSettings,
+  DownloadSettingsData,
+  DownloadsPersistenceBundleData,
+  DownloadTaskState,
+  getDownloadStateLabel,
+  isDownloadStateActiveOrPending
+} from './src/main/ets/models/DownloadModels';
+
+export {
+  BILINGUAL_SHOWCASE_TTML,
+  BILINGUAL_TRANSLATION,
+  BuiltInDemoTracks,
+  EngineConfig,
+  EngineConfigData,
+  FLUID_VELVET_PRESETS,
+  FluidVelvetPreset,
+  getZhTriggerModeLabel,
+  HANDOFF_TRANSLATION,
+  HANDOFF_TTML,
+  ManualGlowMark,
+  ManualGlowMarkData,
+  ZhTriggerMode
+} from './src/main/ets/models/EngineConfigModel';
+
+export {
+  LibraryBackupBundle,
+  LibraryBackupBundleData
+} from './src/main/ets/models/LibraryBackupModel';
+
+// Storage
+export {
+  AtomicJsonFileWriter,
+  AtomicReadResult,
+  AtomicWriteResult,
+  FileSystemJsonStorageAdapter,
+  InMemoryJsonStorageAdapter,
+  JsonStorageAdapter
+} from './src/main/ets/storage/AtomicJsonFileWriter';
+
+export {
+  AssetCredentialStore,
+  CredentialBackend,
+  HarmonyAssetBackend,
+  InMemoryCredentialBackend
+} from './src/main/ets/storage/AssetCredentialStore';
+
+export {
+  ALL_MEDIA_CACHE_LIMITS,
+  CacheDirectoryUsage,
+  formatBytesCompact,
+  getArtworkBudgetBytes,
+  getLyricBudgetBytes,
+  getMediaCacheLimitLabel,
+  MediaCacheConfig,
+  MediaCacheLimitOption,
+  parseMediaCacheLimit
+} from './src/main/ets/storage/MediaCacheConfig';
+
+export {
+  ArtworkUpdatePair,
+  BackupImportSummary,
+  LibraryStore
+} from './src/main/ets/storage/LibraryStore';
+
+export { PlaylistStore } from './src/main/ets/storage/PlaylistStore';
+
+// Audio & System Control
+export {
+  DisplayTimeComponents,
+  monotonicTimeSec,
+  PlaybackProgressAnchor
+} from './src/main/ets/audio/PlaybackProgressAnchor';
+
+export {
+  ALL_HAPTIC_MODES,
+  getHapticModeLabel,
+  HapticFeedbackMode,
+  HapticsManager
+} from './src/main/ets/audio/HapticsManager';
+
+export { BackgroundRunningCoordinator } from './src/main/ets/audio/BackgroundRunningCoordinator';
+
+export {
+  AVSessionCommandCallbacks,
+  AVSessionCoordinator
+} from './src/main/ets/audio/AVSessionCoordinator';
+
+export {
+  AudioEngine,
+  AudioEngineCallbacks,
+  AudioPlaybackState,
+  PlaybackSourceMode,
+  StreamLoadRequest
+} from './src/main/ets/audio/AudioEngine';
+
+// Player Coordinator
+export {
+  extractInlineLyricPreview,
+  PlayerStore,
+  PlayTrackOptions,
+  SimpleLyricPreviewLine
+} from './src/main/ets/player/PlayerStore';

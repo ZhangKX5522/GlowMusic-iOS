@@ -1,0 +1,11 @@
+{
+  "name": "lumia_ui",
+  "version": "4.5.0",
+  "description": "Lumia HarmonyOS design tokens, glass components and feature views.",
+  "main": "Index.ets",
+  "author": "Lumia",
+  "license": "MIT",
+  "dependencies": {
+    "lumia_core": "file:../../common/core"
+  }
+}

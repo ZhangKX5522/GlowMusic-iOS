@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Lumia HarmonyOS Native Music Player"
+    },
+    {
+      "name": "LumiaAbility_desc",
+      "value": "Lumia Music & Podcast Experience"
+    },
+    {
+      "name": "LumiaAbility_label",
+      "value": "Lumia"
+    }
+  ]
+}
