@@ -107,6 +107,13 @@ struct AddToPlaylistSheet: View {
             .navigationTitle("添加到播放列表")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                #if os(macOS)
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") {
+                        dismiss()
+                    }
+                }
+                #else
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         dismiss()
@@ -115,6 +122,7 @@ struct AddToPlaylistSheet: View {
                             .font(.system(size: 14, weight: .bold))
                     }
                 }
+                #endif
             }
             .onAppear {
                 newName = suggestedPlaylistName
@@ -126,6 +134,9 @@ struct AddToPlaylistSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        #if os(macOS)
+        .frame(minWidth: 420, idealWidth: 460, minHeight: 420, idealHeight: 500)
+        #endif
     }
 }
 

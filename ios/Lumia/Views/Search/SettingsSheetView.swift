@@ -8,6 +8,8 @@ import AppKit
 
 /// 播放器设置页：按使用频率分层排列（账号与音源 → 音质与下载 → 缓存 → 歌词与显示 → 备份与连接）
 struct SettingsSheetView: View {
+    var showsDismissButton: Bool = true
+
     @Environment(PlayerStore.self) private var player
     @Environment(LibraryStore.self) private var library
     @Environment(DownloadManager.self) private var downloads
@@ -42,7 +44,7 @@ struct SettingsSheetView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            SettingsGroupedListContainer {
                 // 1. 账号与音源（最高频置顶）
                 Section("账号与音源") {
                     HStack(spacing: 8) {
@@ -78,9 +80,15 @@ struct SettingsSheetView: View {
                     }
 
                     HStack(spacing: 8) {
+                        #if os(macOS)
+                        TextField("", text: $neteaseCookieInput, prompt: Text("粘贴 MUSIC_U Cookie"))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                        #else
                         TextField("粘贴 MUSIC_U Cookie", text: $neteaseCookieInput)
                             .textFieldStyle(.roundedBorder)
                             .textInputAutocapitalization(.never)
+                        #endif
                         GlassCapsuleActionButton(title: "绑定") {
                             let c = neteaseCookieInput
                             Task {
@@ -160,6 +168,7 @@ struct SettingsSheetView: View {
                         Text(NetEaseQuality.exhigh.label).tag(NetEaseQuality.exhigh)
                     }
 
+                    #if os(iOS)
                     Toggle("仅在 Wi-Fi 下下载", isOn: Binding(
                         get: { downloads.settings.wifiOnly },
                         set: { v in
@@ -168,6 +177,7 @@ struct SettingsSheetView: View {
                             downloads.updateSettings(s)
                         }
                     ))
+                    #endif
 
                     Stepper(
                         "同时下载任务数：\(downloads.settings.maxConcurrentDownloads)",
@@ -250,6 +260,22 @@ struct SettingsSheetView: View {
 
                 // 4. 歌词与显示（低频渲染与搜词配置收进二级页）
                 Section("歌词与显示") {
+                    #if os(macOS)
+                    Picker("逐字歌词字号", selection: Binding(
+                        get: { player.macLyricFontSize },
+                        set: { player.setMacLyricFontSize($0) }
+                    )) {
+                        ForEach(MacLyricFontSize.allCases) { size in
+                            Text(size.label).tag(size)
+                        }
+                    }
+
+                    Toggle("显示菜单栏迷你播控", isOn: Binding(
+                        get: { player.showMacMenuBarPlayer },
+                        set: { player.setShowMacMenuBarPlayer($0) }
+                    ))
+                    #endif
+
                     NavigationLink {
                         LyricsAndDisplaySettingsView()
                     } label: {
@@ -328,19 +354,29 @@ struct SettingsSheetView: View {
                     }
                 }
             }
-            .listStyle(.insetGrouped)
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        cancelQR()
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 14, weight: .bold))
+                if showsDismissButton {
+                    #if os(macOS)
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") {
+                            cancelQR()
+                            dismiss()
+                        }
                     }
-                    .accessibilityLabel("关闭")
+                    #else
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            cancelQR()
+                            dismiss()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 14, weight: .bold))
+                        }
+                        .accessibilityLabel("关闭")
+                    }
+                    #endif
                 }
             }
             .onAppear {
@@ -390,8 +426,14 @@ struct SettingsSheetView: View {
                 qrLoginSheetContent
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
+                    #if os(macOS)
+                    .frame(minWidth: 380, idealWidth: 420, minHeight: 420, idealHeight: 460)
+                    #endif
             }
         }
+        #if os(macOS)
+        .frame(minWidth: 560, idealWidth: 640, minHeight: 540, idealHeight: 680)
+        #endif
     }
 
     private var qrLoginSheetContent: some View {
@@ -460,6 +502,13 @@ struct SettingsSheetView: View {
             .navigationTitle(qrTitle.isEmpty ? "扫码登录" : qrTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                #if os(macOS)
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") {
+                        showQRSheet = false
+                    }
+                }
+                #else
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showQRSheet = false
@@ -469,6 +518,7 @@ struct SettingsSheetView: View {
                     }
                     .accessibilityLabel("关闭")
                 }
+                #endif
             }
         }
     }
@@ -690,12 +740,31 @@ struct SettingsSheetView: View {
     }
 }
 
+/// 跨平台分组设置容器：macOS 原生使用 Grouped Form 卡片，iOS 保持原生 InsetGrouped List
+private struct SettingsGroupedListContainer<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        #if os(macOS)
+        Form {
+            content()
+        }
+        .formStyle(.grouped)
+        #else
+        List {
+            content()
+        }
+        .listStyle(.insetGrouped)
+        #endif
+    }
+}
+
 /// 歌词与渲染设置二级页（收敛低频高级渲染、搜词与交互配置）
 private struct LyricsAndDisplaySettingsView: View {
     @Environment(PlayerStore.self) private var player
 
     var body: some View {
-        List {
+        SettingsGroupedListContainer {
             Section("歌词匹配") {
                 Picker("默认逐字词源", selection: Binding(
                     get: { player.bridgeSettings.lyricSourcePref },
@@ -752,6 +821,17 @@ private struct LyricsAndDisplaySettingsView: View {
             }
 
             Section("舞台与交互") {
+                #if os(macOS)
+                Picker("逐字歌词字号", selection: Binding(
+                    get: { player.macLyricFontSize },
+                    set: { player.setMacLyricFontSize($0) }
+                )) {
+                    ForEach(MacLyricFontSize.allCases) { size in
+                        Text(size.label).tag(size)
+                    }
+                }
+                #endif
+
                 Picker("渲染引擎", selection: Binding(
                     get: { player.stageRendererBackend },
                     set: { player.setStageRendererBackend($0) }
@@ -770,6 +850,12 @@ private struct LyricsAndDisplaySettingsView: View {
                     }
                 }
 
+                #if os(macOS)
+                Toggle("看歌词时防止显示器休眠", isOn: Binding(
+                    get: { player.keepScreenAwakeOnLyrics },
+                    set: { player.setKeepScreenAwakeOnLyrics($0) }
+                ))
+                #else
                 Toggle("看歌词时屏幕常亮", isOn: Binding(
                     get: { player.keepScreenAwakeOnLyrics },
                     set: { player.setKeepScreenAwakeOnLyrics($0) }
@@ -788,9 +874,9 @@ private struct LyricsAndDisplaySettingsView: View {
                         Text(mode.label).tag(mode)
                     }
                 }
+                #endif
             }
         }
-        .listStyle(.insetGrouped)
         .navigationTitle("歌词与渲染设置")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -804,7 +890,7 @@ private struct BridgeConnectionSettingsView: View {
     @Binding var alertMessage: String?
 
     var body: some View {
-        List {
+        SettingsGroupedListContainer {
             Section("连接状态") {
                 HStack {
                     Label(
@@ -851,7 +937,6 @@ private struct BridgeConnectionSettingsView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
         .navigationTitle("电脑桥接服务")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -871,7 +956,7 @@ private struct SecondaryAudioSourcesSettingsView: View {
     let onStartBilibiliQR: () -> Void
 
     var body: some View {
-        List {
+        SettingsGroupedListContainer {
             Section("音源开关") {
                 Toggle("哔哩哔哩", isOn: Binding(
                     get: { player.sourcePolicy.enableBilibili },
@@ -957,9 +1042,15 @@ private struct SecondaryAudioSourcesSettingsView: View {
                     }
 
                     HStack(spacing: 8) {
+                        #if os(macOS)
+                        TextField("", text: $bilibiliCookieInput, prompt: Text("粘贴 SESSDATA Cookie"))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                        #else
                         TextField("粘贴 SESSDATA Cookie", text: $bilibiliCookieInput)
                             .textFieldStyle(.roundedBorder)
                             .textInputAutocapitalization(.never)
+                        #endif
                         GlassCapsuleActionButton(title: "绑定") {
                             let c = bilibiliCookieInput
                             Task {
@@ -1018,9 +1109,15 @@ private struct SecondaryAudioSourcesSettingsView: View {
                     }
 
                     HStack(spacing: 8) {
+                        #if os(macOS)
+                        TextField("", text: $qqCookieInput, prompt: Text("粘贴 QQ 音乐 Cookie"))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                        #else
                         TextField("粘贴 QQ 音乐 Cookie", text: $qqCookieInput)
                             .textFieldStyle(.roundedBorder)
                             .textInputAutocapitalization(.never)
+                        #endif
                         GlassCapsuleActionButton(title: "绑定") {
                             let c = qqCookieInput
                             Task {
@@ -1087,9 +1184,15 @@ private struct SecondaryAudioSourcesSettingsView: View {
                     }
 
                     HStack(spacing: 8) {
+                        #if os(macOS)
+                        TextField("", text: $kugouCredInput, prompt: Text("粘贴 token=...; userid=..."))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                        #else
                         TextField("粘贴 token=...; userid=...", text: $kugouCredInput)
                             .textFieldStyle(.roundedBorder)
                             .textInputAutocapitalization(.never)
+                        #endif
                         GlassCapsuleActionButton(title: "绑定") {
                             let c = kugouCredInput
                             Task {
@@ -1109,7 +1212,6 @@ private struct SecondaryAudioSourcesSettingsView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
         .navigationTitle("其他音源与账号")
         .navigationBarTitleDisplayMode(.inline)
     }

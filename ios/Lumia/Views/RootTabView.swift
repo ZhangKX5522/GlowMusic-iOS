@@ -192,30 +192,15 @@ struct RootTabView: View {
                 .safeAreaInset(edge: .bottom) {
                     VStack(spacing: 0) {
                         Divider().opacity(0.45)
-                        Button {
+                        MacSidebarSettingsButton {
                             showMacSettingsSheet = true
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "gearshape")
-                                    .font(.system(size: 14, weight: .medium))
-                                Text("设置")
-                                    .font(.subheadline.weight(.medium))
-                                Spacer()
-                                Text("⌘,")
-                                    .font(.caption2)
-                                    .foregroundStyle(.tertiary)
-                            }
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             } detail: {
                 macOSDetailContent
                     .id(selectedSidebarItem)
+                    .safeAreaPadding(.bottom, player.isPlayerExpanded ? 0 : 88)
                     .overlay(alignment: .bottom) {
                         if !player.isPlayerExpanded {
                             MiniPlayerBarView(
@@ -311,11 +296,29 @@ struct RootTabView: View {
             PlaylistsView(isSelectedTab: true)
         case .localMusic:
             NavigationStack {
-                LocalLibraryView(showInlineHeader: true)
+                LocalLibraryView(showInlineHeader: false)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Text("本地音乐")
+                                .font(.system(size: 32, weight: .bold))
+                                .foregroundStyle(.primary)
+                                .fixedSize()
+                        }
+                        .sharedBackgroundVisibility(.hidden)
+                    }
             }
         case .downloads:
             NavigationStack {
-                DownloadsManagerView(showInlineHeader: true)
+                DownloadsManagerView(showInlineHeader: false)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Text("下载管理")
+                                .font(.system(size: 32, weight: .bold))
+                                .foregroundStyle(.primary)
+                                .fixedSize()
+                        }
+                        .sharedBackgroundVisibility(.hidden)
+                    }
             }
         case .recentlyAdded:
             IPadRecentlyAddedView(
@@ -584,9 +587,34 @@ struct RootTabView: View {
                 }
             }
         }
+        #if os(macOS)
+        if let idx = args.firstIndex(of: "--demo-sidebar"), idx + 1 < args.count {
+            switch args[idx + 1] {
+            case "local": selectedSidebarItem = .localMusic
+            case "downloads": selectedSidebarItem = .downloads
+            case "playlists": selectedSidebarItem = .playlists
+            case "favorites": selectedSidebarItem = .favorites
+            case "recent": selectedSidebarItem = .recentlyPlayed
+            case "search": selectedSidebarItem = .search
+            case "home": selectedSidebarItem = .home
+            default: break
+            }
+        }
+        if let idx = args.firstIndex(of: "--demo-font-size"), idx + 1 < args.count,
+           let size = MacLyricFontSize(rawValue: args[idx + 1]) {
+            player.setMacLyricFontSize(size)
+        }
+        if args.contains("--demo-open-settings") {
+            showMacSettingsSheet = true
+        }
+        #endif
         if args.contains("--demo-open-cover") {
             player.showLyrics = false
             player.isPlayerExpanded = true
+            if player.currentTrack == nil, let first = BuiltInDemoTracks.all.first {
+                player.playTrack(first, inQueue: BuiltInDemoTracks.all, openFullPlayer: true)
+                player.showLyrics = false
+            }
         } else if args.contains("--demo-open-lyrics") {
             player.showLyrics = true
             player.isPlayerExpanded = true
@@ -597,6 +625,42 @@ struct RootTabView: View {
     }
     #endif
 }
+
+#if os(macOS)
+private struct MacSidebarSettingsButton: View {
+    let action: () -> Void
+    @State private var isHovering: Bool = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 14, weight: .medium))
+                Text("设置")
+                    .font(.subheadline.weight(.medium))
+                Spacer()
+                Text("⌘,")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+            .foregroundStyle(isHovering ? .primary : .secondary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isHovering ? Color.primary.opacity(0.08) : Color.clear)
+            )
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("打开设置 (⌘,)")
+        .animation(.easeOut(duration: 0.14), value: isHovering)
+        .onHover { isHovering = $0 }
+    }
+}
+#endif
 
 #if os(iOS)
 /// 仅在紧凑宽度（iPhone / 分屏窄窗）启用原生 `.tabViewBottomAccessory`，兼容 iOS 26.0 与 iOS 26.1+

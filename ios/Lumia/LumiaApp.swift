@@ -26,6 +26,11 @@ final class LumiaMacAppDelegate: NSObject, NSApplicationDelegate {
     private var keyMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--demo-dark") {
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
+        #endif
         // Space 播放/暂停与 Esc 收起全屏播放页：仅在当前未聚焦文本输入框时生效，绝不拦截搜索框打字
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
@@ -108,7 +113,7 @@ struct LumiaApp: App {
 
     var body: some Scene {
         #if os(macOS)
-        WindowGroup("Lumia") {
+        WindowGroup("Lumia", id: "main") {
             rootContentView
                 .frame(minWidth: 960, minHeight: 620)
                 .onAppear {
@@ -187,11 +192,22 @@ struct LumiaApp: App {
                     NotificationCenter.default.post(name: .lumiaMacFocusSearch, object: nil)
                 }
                 .keyboardShortcut("f", modifiers: .command)
+
+                Divider()
+
+                Picker("逐字歌词字号", selection: Binding(
+                    get: { playerStore.macLyricFontSize },
+                    set: { playerStore.setMacLyricFontSize($0) }
+                )) {
+                    ForEach(MacLyricFontSize.allCases) { size in
+                        Text(size.label).tag(size)
+                    }
+                }
             }
         }
 
         Settings {
-            SettingsSheetView()
+            SettingsSheetView(showsDismissButton: false)
                 .environment(libraryStore)
                 .environment(playlistStore)
                 .environment(downloadManager)
@@ -199,6 +215,24 @@ struct LumiaApp: App {
                 .environment(playerStore)
                 .frame(minWidth: 560, idealWidth: 640, minHeight: 540, idealHeight: 680)
         }
+
+        MenuBarExtra(
+            isInserted: Binding(
+                get: { playerStore.showMacMenuBarPlayer },
+                set: { playerStore.setShowMacMenuBarPlayer($0) }
+            )
+        ) {
+            MacMenuBarPlayerView()
+                .environment(libraryStore)
+                .environment(playlistStore)
+                .environment(downloadManager)
+                .environment(localAudioStore)
+                .environment(playerStore)
+        } label: {
+            Image(systemName: playerStore.isPlaying ? "waveform" : "music.note")
+                .accessibilityLabel("Lumia 迷你播控")
+        }
+        .menuBarExtraStyle(.window)
         #else
         WindowGroup {
             rootContentView

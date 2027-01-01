@@ -126,6 +126,13 @@ struct QueueSheetView: View {
                         .foregroundStyle(.red)
                     }
                 }
+                #if os(macOS)
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") {
+                        dismiss()
+                    }
+                }
+                #else
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         dismiss()
@@ -135,6 +142,7 @@ struct QueueSheetView: View {
                     }
                     .accessibilityLabel("关闭")
                 }
+                #endif
             }
             .alert(
                 selectedSection == 0 ? "清空待播队列？" : "清空最近播放？",
@@ -158,5 +166,8 @@ struct QueueSheetView: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .preferredColorScheme(.dark)
+        #if os(macOS)
+        .frame(minWidth: 420, idealWidth: 460, minHeight: 480, idealHeight: 580)
+        #endif
     }
 }

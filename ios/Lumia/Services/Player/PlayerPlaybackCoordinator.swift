@@ -225,8 +225,9 @@ extension PlayerStore {
                     }
                 } else if needsArtwork {
                     // 已有有效 storeId 仅缺图时，异步后台补图，零阻塞起播
-                    Task(priority: .utility) { @MainActor [weak self] in
-                        guard let self else { return }
+                    weak let weakSelf = self
+                    Task(priority: .utility) { @MainActor in
+                        guard let self = weakSelf else { return }
                         if let remoteArt = await hub.lookupItunesArtworkUrl(
                             title: track.title,
                             artist: track.artist,

@@ -465,7 +465,6 @@ struct PlaylistDetailView: View {
         savedState: PlaylistPlaybackSnapshot
     ) -> some View {
         let isSavedHere = (savedIndex == index) && (isActivePlaylist || savedState.hasSavedBreakpoint)
-        let isPlayingHere = isActivePlaylist && player.queueIndex == index && player.currentTrack?.canonicalKey == track.canonicalKey
         let fav = player.isTrackFavorite(track)
 
         return HStack(spacing: 12) {
@@ -604,6 +603,9 @@ struct PlaylistEditorSheet: View {
                     }
                 }
             }
+            #if os(macOS)
+            .formStyle(.grouped)
+            #endif
             .navigationTitle(existing == nil ? "新建播放列表" : "编辑播放列表")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -632,6 +634,9 @@ struct PlaylistEditorSheet: View {
         }
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
+        #if os(macOS)
+        .frame(minWidth: 420, idealWidth: 460, minHeight: 300, idealHeight: 340)
+        #endif
     }
 }
 
@@ -737,5 +742,8 @@ private struct LibraryTrackPickerSheet: View {
                 }
             }
         }
+        #if os(macOS)
+        .frame(minWidth: 460, idealWidth: 500, minHeight: 480, idealHeight: 540)
+        #endif
     }
 }

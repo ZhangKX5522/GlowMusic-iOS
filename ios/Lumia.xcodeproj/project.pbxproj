@@ -225,6 +225,7 @@
 		EE660001FF770001AA8900B0 /* PlatformShim.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE660001FF770001AA880001 /* PlatformShim.swift */; };
 		EE660001FF770001AA8900B1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3965E24B9CC6405E928A0184 /* Assets.xcassets */; };
 		EE660001FF770001AA8900B2 /* stage-ios.html in Resources */ = {isa = PBXBuildFile; fileRef = B0DFAF26283D9EFFCA0B5CF3 /* stage-ios.html */; };
+		EE660001FF770001AA880011 /* MacMenuBarPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE660001FF770001AA880010 /* MacMenuBarPlayerView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -324,6 +325,7 @@
 		EE660001FF770001AA880001 /* PlatformShim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformShim.swift; sourceTree = "<group>"; };
 		EE660001FF770001AA880004 /* Info-macOS.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Lumia/Info-macOS.plist"; sourceTree = "<group>"; };
 		EE660001FF770001AA880005 /* Lumia.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Lumia.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EE660001FF770001AA880010 /* MacMenuBarPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacMenuBarPlayerView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXContainerItemProxy section */
@@ -640,6 +642,7 @@
 			isa = PBXGroup;
 			children = (
 				EE660001FF770001AA880001 /* PlatformShim.swift */,
+				EE660001FF770001AA880010 /* MacMenuBarPlayerView.swift */,
 			);
 			path = "Lumia/Platform";
 			sourceTree = "<group>";
@@ -949,6 +952,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				EE660001FF770001AA880011 /* MacMenuBarPlayerView.swift in Sources */,
 				EE660001FF770001AA8900B0 /* PlatformShim.swift in Sources */,
 				EE660001FF770001AA890064 /* LumiaApp.swift in Sources */,
 				EE660001FF770001AA890065 /* EngineConfigModel.swift in Sources */,

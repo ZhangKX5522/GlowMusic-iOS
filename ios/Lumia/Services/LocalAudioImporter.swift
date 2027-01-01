@@ -98,7 +98,7 @@ private final class LocalAudioDiskWriter: @unchecked Sendable {
 @Observable
 @MainActor
 final class LocalAudioStore {
-    static let supportedExtensions: Set<String> = [
+    nonisolated static let supportedExtensions: Set<String> = [
         "mp3", "m4a", "flac", "wav", "aiff", "aif", "aac", "caf", "alac", "mp4", "ogg", "opus"
     ]
 

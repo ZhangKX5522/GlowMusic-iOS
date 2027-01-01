@@ -119,7 +119,11 @@ struct LocalLibraryView: View {
                     ContentUnavailableView {
                         Label("尚未导入本地音乐", systemImage: "music.note.house")
                     } description: {
+                        #if os(macOS)
+                        Text("点击上方「导入文件」、直接将音频或文件夹拖入窗口，或使用「Wi-Fi 传歌」批量导入本地音乐。")
+                        #else
                         Text("点击上方「导入文件」或「Wi-Fi 传歌」批量导入本地无损与高品音频。")
+                        #endif
                     }
                     .listRowBackground(Color.clear)
                 }
@@ -239,7 +243,11 @@ struct LocalLibraryView: View {
         .listStyle(.insetGrouped)
         .environment(\.editMode, $editMode)
         .safeAreaPadding(.bottom, 110)
+        #if os(macOS)
+        .navigationTitle("")
+        #else
         .navigationTitle(showInlineHeader ? "" : "本地音乐")
+        #endif
         .navigationBarTitleDisplayMode(.inline)
         .fileImporter(
             isPresented: $showAudioImporter,
@@ -375,6 +383,9 @@ private struct EditLocalTrackMetadataSheet: View {
                     TextField("专辑", text: $album)
                 }
             }
+            #if os(macOS)
+            .formStyle(.grouped)
+            #endif
             .navigationTitle("编辑本地音频信息")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -402,5 +413,8 @@ private struct EditLocalTrackMetadataSheet: View {
         }
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
+        #if os(macOS)
+        .frame(minWidth: 400, idealWidth: 440, minHeight: 260, idealHeight: 300)
+        #endif
     }
 }

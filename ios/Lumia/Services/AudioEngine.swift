@@ -685,12 +685,14 @@ final class AudioEngine {
                     // 起播后 0.35s 音频硬件渲染管线（含 AirPods 蓝牙路由）彻底稳态后再做一次静默精确校时
                     if advancingNow {
                         let gen = self.seekGeneration
-                        Task { @MainActor [weak self, weak observedPlayer] in
+                        weak let weakObservedPlayer = observedPlayer
+                        Task { @MainActor [weak self] in
                             try? await Task.sleep(for: .milliseconds(350))
                             guard let self,
+                                  let observed = weakObservedPlayer,
                                   self.mode == .avPlayer,
                                   self.playbackSessionId == sessionGen,
-                                  self.player === observedPlayer,
+                                  self.player === observed,
                                   self.seekGeneration == gen,
                                   self.isClockAdvancing,
                                   !self.isSeekingAVPlayer else { return }

@@ -69,7 +69,11 @@ struct DownloadsManagerView: View {
         }
         .listStyle(.insetGrouped)
         .safeAreaPadding(.bottom, 110)
+        #if os(macOS)
+        .navigationTitle("")
+        #else
         .navigationTitle(showInlineHeader ? "" : "下载管理")
+        #endif
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {

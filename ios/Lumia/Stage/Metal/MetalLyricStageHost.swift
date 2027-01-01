@@ -184,6 +184,13 @@ final class MetalLyricStageController: NSObject, MTKViewDelegate {
     private var config: EngineConfigModel = .default
     private var renderProfile: StageRenderProfile = .balanced
     private var showTranslation: Bool = true
+    private var fontScale: Double = {
+        #if os(macOS)
+        return MacLyricFontSize.loadPersisted().scale
+        #else
+        return 1.0
+        #endif
+    }()
     private var topInsetPx: Double = 138
     private var targetBottomInsetPx: Double = 248
     private var displayedBottomInsetPx: Double = 248
@@ -622,7 +629,8 @@ final class MetalLyricStageController: NSObject, MTKViewDelegate {
                     contentWidthPx: max(220.0, viewW - left - right),
                     showTranslation: showTranslation,
                     mobileTypography: true,
-                    widescreen: widescreenLayout
+                    widescreen: widescreenLayout,
+                    fontScale: fontScale
                 )
                 let metalDevice = renderer?.metalDevice
 
@@ -978,6 +986,15 @@ final class MetalLyricStageController: NSObject, MTKViewDelegate {
         }
     }
 
+    func setFontScale(_ scale: Double) {
+        let clamped = max(0.50, min(1.15, scale.isFinite ? scale : 1.0))
+        guard abs(fontScale - clamped) > 0.001 else { return }
+        fontScale = clamped
+        applyLayoutAndResizeIfReady(relayoutExisting: true)
+        resetScroll()
+        wakeInteractive(duration: 1.5)
+    }
+
     private func applyLayoutAndResizeIfReady(relayoutExisting: Bool = true) {
         guard let r = renderer, let view = mtkView else { return }
         let bounds = view.bounds
@@ -1022,7 +1039,8 @@ final class MetalLyricStageController: NSObject, MTKViewDelegate {
             edgeBotEnd: bottom > 0 ? (1.0 - bottom) : nil,
             showTranslation: showTranslation,
             mobileTypography: true,
-            widescreen: widescreenLayout
+            widescreen: widescreenLayout,
+            fontScale: fontScale
         )
         let changed = r.setStageLayout(stageLayout, config: config, relayoutExisting: false)
         if relayoutExisting && (resized || changed) && !r.lines.isEmpty { r.relayout(config: config) }

@@ -476,6 +476,10 @@ final class LyricStageController {
         }
     }
 
+    func setFontScale(_ scale: Double) {
+        metalStage.setFontScale(scale)
+    }
+
     func updateManualGlowMarks(_ marks: [String: [ManualGlowMark]]) {
         lastManualGlowMarks = marks
         if backend == .metal {

@@ -282,11 +282,32 @@ extension View {
     }
 
     func hoverEffect(_ effect: LumiaHoverEffect = .automatic) -> some View {
-        self
+        modifier(LumiaMacHoverEffectModifier(effect: effect))
     }
 
     func statusBarHidden(_ hidden: Bool) -> some View {
         self
+    }
+}
+
+private struct LumiaMacHoverEffectModifier: ViewModifier {
+    let effect: LumiaHoverEffect
+    @State private var isHovering: Bool = false
+
+    func body(content: Content) -> some View {
+        switch effect {
+        case .lift:
+            content
+                .scaleEffect(isHovering ? 1.018 : 1.0)
+                .animation(.easeOut(duration: 0.16), value: isHovering)
+                .onHover { isHovering = $0 }
+        case .highlight, .automatic:
+            content
+                .scaleEffect(isHovering ? 1.055 : 1.0)
+                .brightness(isHovering ? 0.045 : 0)
+                .animation(.easeOut(duration: 0.13), value: isHovering)
+                .onHover { isHovering = $0 }
+        }
     }
 }
 

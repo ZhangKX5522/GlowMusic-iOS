@@ -64,6 +64,7 @@ struct MiniPlayerBarView: View {
                 }
                 .disabled(!hasTrack)
                 .hoverEffect(.highlight)
+                .help(player.isShuffled ? "关闭随机播放" : "开启随机播放")
                 .accessibilityLabel("随机播放")
 
                 AppleMusicCleanIconButton(
@@ -77,6 +78,7 @@ struct MiniPlayerBarView: View {
                 }
                 .disabled(!hasTrack)
                 .hoverEffect(.highlight)
+                .help("上一首 (⌘←)")
                 .accessibilityLabel("上一首")
 
                 AppleMusicCleanIconButton(
@@ -90,6 +92,7 @@ struct MiniPlayerBarView: View {
                 }
                 .disabled(!hasTrack)
                 .hoverEffect(.highlight)
+                .help(player.isPlaying ? "暂停 (Space)" : "播放 (Space)")
                 .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
 
                 AppleMusicCleanIconButton(
@@ -103,6 +106,7 @@ struct MiniPlayerBarView: View {
                 }
                 .disabled(!hasTrack)
                 .hoverEffect(.highlight)
+                .help("下一首 (⌘→)")
                 .accessibilityLabel("下一首")
 
                 AppleMusicCleanIconButton(
@@ -116,6 +120,7 @@ struct MiniPlayerBarView: View {
                 }
                 .disabled(!hasTrack)
                 .hoverEffect(.highlight)
+                .help("切换循环模式")
                 .accessibilityLabel("循环模式")
             }
 
@@ -150,6 +155,7 @@ struct MiniPlayerBarView: View {
                 }
                 .buttonStyle(.plain)
                 .hoverEffect(.lift)
+                .help("展开沉浸播放页 (⌘L)")
             } else {
                 HStack(spacing: 12) {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -208,6 +214,22 @@ struct MiniPlayerBarView: View {
                             } label: {
                                 Label(player.showTranslation ? "隐藏歌词翻译" : "显示歌词翻译", systemImage: "translate")
                             }
+
+                            #if os(macOS)
+                            Picker(
+                                selection: Binding(
+                                    get: { player.macLyricFontSize },
+                                    set: { player.setMacLyricFontSize($0) }
+                                )
+                            ) {
+                                ForEach(MacLyricFontSize.allCases) { size in
+                                    Text(size.label).tag(size)
+                                }
+                            } label: {
+                                Label("逐字歌词字号（\(player.macLyricFontSize.shortLabel)）", systemImage: "textformat.size")
+                            }
+                            .pickerStyle(.menu)
+                            #endif
                         }
                     } label: {
                         Image(systemName: "ellipsis")
@@ -217,6 +239,7 @@ struct MiniPlayerBarView: View {
                             .contentShape(Rectangle())
                     }
                     .hoverEffect(.highlight)
+                    .help("更多选项")
                     .accessibilityLabel("更多选项")
                 } else {
                     Image(systemName: "ellipsis")
@@ -237,6 +260,7 @@ struct MiniPlayerBarView: View {
                 }
                 .disabled(!hasTrack)
                 .hoverEffect(.highlight)
+                .help("展开逐字歌词 (⌘L)")
                 .accessibilityLabel("展开歌词")
 
                 AppleMusicCleanIconButton(
@@ -254,6 +278,7 @@ struct MiniPlayerBarView: View {
                 }
                 .disabled(!hasTrack)
                 .hoverEffect(.highlight)
+                .help("待播队列")
                 .accessibilityLabel("待播队列")
             }
         }

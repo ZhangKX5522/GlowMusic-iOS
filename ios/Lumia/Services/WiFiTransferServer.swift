@@ -42,7 +42,7 @@ final class WiFiTransferServer {
     @ObservationIgnored private weak var playlistStore: PlaylistStore?
     @ObservationIgnored private weak var playerStore: PlayerStore?
 
-    private static let lyricExtensions: Set<String> = ["lrc", "ttml", "qrc", "krc", "yrc", "txt"]
+    private nonisolated static let lyricExtensions: Set<String> = ["lrc", "ttml", "qrc", "krc", "yrc", "txt"]
 
     init() {
         let root = FileManager.default.temporaryDirectory
@@ -112,6 +112,8 @@ final class WiFiTransferServer {
             }
         }
 
+        let netQueue = self.networkQueue
+        let rootURL = self.stagingRoot
         nwListener.newConnectionHandler = { [weak self] nwConn in
             guard let self else {
                 nwConn.cancel()
@@ -119,10 +121,10 @@ final class WiFiTransferServer {
             }
             let handler = WiFiHTTPConnection(
                 connection: nwConn,
-                queue: self.networkQueue,
-                stagingRoot: self.stagingRoot,
+                queue: netQueue,
+                stagingRoot: rootURL,
                 onStatusQuery: { [weak self] in
-                    await MainActor.run {
+                    await MainActor.run { [weak self] in
                         let count = self?.localAudioStore?.tracks.count ?? 0
                         let autoPl = self?.autoCreatePlaylistsByFolder ?? true
                         return (count, autoPl)

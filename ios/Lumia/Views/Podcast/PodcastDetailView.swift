@@ -567,15 +567,24 @@ struct PodcastEpisodeNotesSheet: View {
             .navigationTitle("节目简介")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                #if os(macOS)
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+                #else
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { dismiss() } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 14, weight: .bold))
                     }
                 }
+                #endif
             }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        #if os(macOS)
+        .frame(minWidth: 440, idealWidth: 500, minHeight: 400, idealHeight: 520)
+        #endif
     }
 }

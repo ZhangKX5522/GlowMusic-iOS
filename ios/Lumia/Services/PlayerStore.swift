@@ -119,6 +119,29 @@ final class PlayerStore {
     var stageRendererBackend: StageRendererBackend = .metal
     var stageRenderProfile: StageRenderProfile = .balanced
     var keepScreenAwakeOnLyrics: Bool = true
+    #if os(macOS)
+    /// macOS 专属逐字歌词字号（默认「标准 36pt」，可在设置中实时调节；iOS / 鸿蒙不受影响）
+    var macLyricFontSize: MacLyricFontSize = MacLyricFontSize.loadPersisted()
+    /// macOS 顶部菜单栏迷你播控显隐开关（默认开启）
+    var showMacMenuBarPlayer: Bool = {
+        let key = "lumia.mac.showMenuBarPlayer.v1"
+        if UserDefaults.standard.object(forKey: key) == nil { return true }
+        return UserDefaults.standard.bool(forKey: key)
+    }()
+
+    func setMacLyricFontSize(_ size: MacLyricFontSize) {
+        guard macLyricFontSize != size else { return }
+        macLyricFontSize = size
+        size.save(to: defaults)
+        stage.setFontScale(size.scale)
+    }
+
+    func setShowMacMenuBarPlayer(_ show: Bool) {
+        guard showMacMenuBarPlayer != show else { return }
+        showMacMenuBarPlayer = show
+        defaults.set(show, forKey: "lumia.mac.showMenuBarPlayer.v1")
+    }
+    #endif
     /// 手机登录凭据默认仅保留在本机 Keychain，不自动同步到桌面桥接（需显式开启）(F12)
     var syncCredentialsToBridge: Bool = false
 
@@ -228,7 +251,7 @@ final class PlayerStore {
         downloads: DownloadManager? = nil,
         mirrorStore: LibraryMirrorStore? = nil,
         favoriteCoordinator: FavoriteCoordinator? = nil,
-        systemVolume: SystemVolumeController = .shared,
+        systemVolume: SystemVolumeController? = nil,
         defaults: UserDefaults = .standard,
         bridgeTransport: BridgeAPIClient.Transport? = nil,
         musicHub: NativeMusicHub = .shared
@@ -237,7 +260,8 @@ final class PlayerStore {
         self.playlists = playlists ?? PlaylistStore()
         self.downloads = downloads ?? DownloadManager()
         self.musicHub = musicHub
-        self.systemVolume = systemVolume
+        let resolvedVolume = systemVolume ?? .shared
+        self.systemVolume = resolvedVolume
         let resolvedMirror = mirrorStore ?? LibraryMirrorStore()
         self.mirrorStore = resolvedMirror
         self.favoriteCoordinator = favoriteCoordinator ?? FavoriteCoordinator(
@@ -248,8 +272,8 @@ final class PlayerStore {
         self.defaults = defaults
         self.bridgeTransport = bridgeTransport
         self.bridgeBaseURL = defaults.string(forKey: "glowmusic.bridgeURL.v1") ?? BridgeAPIClient.defaultBaseURL
-        self.volume = systemVolume.volume
-        self.audioRouteName = systemVolume.routeName
+        self.volume = resolvedVolume.volume
+        self.audioRouteName = resolvedVolume.routeName
         loadPersistedPreferences()
         wireAudioCallbacks()
         wireStageCallbacks()

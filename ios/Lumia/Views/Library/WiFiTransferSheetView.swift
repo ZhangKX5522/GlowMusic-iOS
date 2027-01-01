@@ -84,7 +84,11 @@ struct WiFiTransferSheetView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
                 } footer: {
+                    #if os(macOS)
+                    Text("请确保传输设备与本机 Mac 连接同一 Wi-Fi，在浏览器打开上方地址即可互传音频或整个文件夹；也可直接将本地文件夹拖入 Lumia 窗口导入。")
+                    #else
                     Text("请确保电脑与手机连接同一 Wi-Fi，在电脑浏览器打开上方地址即可直接拖入音频或整个文件夹。传输期间保持本页开启。")
+                    #endif
                 }
 
                 // 2. 文件夹自动建歌单开关与实时计数
@@ -132,6 +136,13 @@ struct WiFiTransferSheetView: View {
             .navigationTitle("Wi-Fi 传歌")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                #if os(macOS)
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") {
+                        dismiss()
+                    }
+                }
+                #else
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         dismiss()
@@ -141,6 +152,7 @@ struct WiFiTransferSheetView: View {
                     }
                     .accessibilityLabel("关闭")
                 }
+                #endif
             }
             .onAppear {
                 LumiaPlatform.setPreventDisplaySleep(true)
@@ -151,6 +163,9 @@ struct WiFiTransferSheetView: View {
                 LumiaPlatform.setPreventDisplaySleep(false)
             }
         }
+        #if os(macOS)
+        .frame(minWidth: 460, idealWidth: 500, minHeight: 500, idealHeight: 600)
+        #endif
     }
 
     private func statItem(value: String, label: String) -> some View {

@@ -2,16 +2,16 @@
 
 > **官方网站**：[https://zhangkx5522.github.io/Lumia/](https://zhangkx5522.github.io/Lumia/)
 
-面向 **iOS 26+ / iPadOS** 与 **HarmonyOS 6+ / API 23–26** 原生打造的本地核心音乐与播客播放器。双端均采用各自平台的纯原生架构（iOS：Swift / SwiftUI / Metal / WidgetKit；HarmonyOS：ArkTS / ArkUI V2 / Stage Model / HarmonyOS Kits），视觉审美、信息架构与数据模型 1:1 对标并互通。
+面向 **iOS 26+ / iPadOS**、**HarmonyOS 6+ / API 23–26** 与 **macOS 26+** 原生打造的本地核心音乐与播客播放器。三端均采用各自平台的纯原生架构（iOS / macOS：Swift / SwiftUI / Metal / AppKit / WidgetKit；HarmonyOS：ArkTS / ArkUI V2 / Stage Model / HarmonyOS Kits），视觉审美、信息架构与数据模型 1:1 对标并互通。
 
 ## 仓库目录结构
 
 ```text
 ├── docs/                        # Lumia 官方网站静态源码（GitHub Pages 自动托管）
-├── ios/                         # Lumia iOS v4.5.0 原生工程（SwiftUI + 120Hz Metal + 灵动岛）
-│   ├── Lumia.xcodeproj          # Xcode 工程（主 App + Widget 扩展 + 单元测试）
-│   ├── Lumia/                   # 主工程源码（Models / Services / Stage / Views）
-│   ├── LumiaWidgets/            # WidgetKit / ActivityKit 扩展（灵动岛与锁屏下载进度）
+├── ios/                         # Lumia iOS & macOS v4.5.0 原生多平台工程（SwiftUI + 120Hz Metal）
+│   ├── Lumia.xcodeproj          # Xcode 工程（iOS App + macOS App + Widget 扩展 + 单元测试）
+│   ├── Lumia/                   # 共享核心源码（Models / Services / Stage / Views / Platform）
+│   ├── LumiaWidgets/            # WidgetKit / ActivityKit 扩展（iOS 灵动岛与锁屏下载进度）
 │   └── LumiaTests/              # XCTest 单元测试与 TTML 验收夹具
 ├── harmonyos/                   # Lumia HarmonyOS 原生工程（Stage Model · ArkTS + ArkUI V2）
 │   ├── AppScope/                # 应用包名（com.lumia.music）与统一图标资源
@@ -29,6 +29,12 @@
 - **持久离线封面与歌词缓存 + 自定义上限**：联网加载一次即持久落盘缓存，支持 `100 MB ～ 2 GB / 无限制` 预算及分类清理。
 - **多播放列表与独立断点状态持久化**：每个播放列表独立保存当前曲目、精确分秒与暂停/播放状态，切换列表绝不清空旧进度。
 - **120Hz Metal 逐字歌词舞台 + 后台批量下载 + 灵动岛 + 局域网 Wi-Fi 传歌**：全链路纯 Swift 原生实现。
+
+### macOS 端（v4.5.0 · 已发布 · Universal arm64 + x86_64）
+- **原生桌面交互壳**：`NavigationSplitView` 液态玻璃侧边栏 + 64pt 悬浮迷你播控胶囊 + 全窗口沉浸双栏 Metal 逐字歌词舞台，支持浅色 / 深色模式自适应与 `960×620` 紧凑窗口防挤压。
+- **状态栏菜单栏迷你播控（`MenuBarExtra`）**：随时在顶部状态栏一键切歌、拖拽实时进度条、收藏、调节音量、查看 CoreAudio 输出设备及直达主窗口或逐字舞台（可在设置中按需开关）。
+- **macOS 专属可调逐字歌词字号**：桌面端默认调优为更精致的 **标准 36pt**，并在设置页、播放页「…」菜单、迷你条与顶部 `播放控制` 菜单栏提供 **小 28pt / 精巧 32pt / 标准 36pt / 舒展 42pt / 大号 48pt** 五档即时切换（不影响 iOS 与 HarmonyOS）。
+- **原生键鼠与 Finder 工作流**：支持触控板双指自然惯性滚词与点击跳转、`Space` 播放暂停 / `Esc` 收起 / `⌘L` 逐字舞台 / `⌘F` 搜索 / `⌘O` 导入 / `⌘,` 设置，支持从 Finder 直接拖入音频或整个专辑文件夹自动入库并按文件夹生成播放列表。
 
 ### HarmonyOS 端（v4.5.0 · 全阶段 0–7 已完成）
 - **Phase 0（工程骨架与设计系统）**：多模块 Stage Model 工程（`entry` / `lumia_core` / `lumia_ui`），统一品牌红 Design Tokens、`sys.symbol` 符号体系、`HapticsManager`（`@kit.SensorServiceKit`），以及手机端 `@kit.UIDesignKit` `HdsTabs + HdsTabsFloatingStyle + HdsTabsMiniBar` / 折叠屏与平板端 `HdsSideBar` 响应式 4 Tab 壳。
@@ -60,6 +66,17 @@ xcodebuild build-for-testing \
   -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath /tmp/lumia-ios-sim \
   CODE_SIGNING_ALLOWED=NO
+```
+
+### macOS 端（macOS 26+ · Universal Binary）
+
+```bash
+# 编译 Release 通用二进制（Apple Silicon + Intel）
+xcodebuild build \
+  -project ios/Lumia.xcodeproj \
+  -scheme LumiaMac \
+  -configuration Release \
+  -derivedDataPath /tmp/lumia-mac-release
 ```
 
 ### HarmonyOS 端（Command Line Tools · HarmonyOS SDK API 26）

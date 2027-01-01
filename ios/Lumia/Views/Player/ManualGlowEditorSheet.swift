@@ -207,6 +207,13 @@ struct ManualGlowEditorSheet: View {
                 reloadLineChoices()
             }
             .toolbar {
+                #if os(macOS)
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") {
+                        dismiss()
+                    }
+                }
+                #else
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         dismiss()
@@ -216,6 +223,7 @@ struct ManualGlowEditorSheet: View {
                     }
                     .accessibilityLabel("关闭")
                 }
+                #endif
             }
             .fileImporter(isPresented: $showImportPicker, allowedContentTypes: [.json]) { result in
                 if case .success(let url) = result {
@@ -244,6 +252,9 @@ struct ManualGlowEditorSheet: View {
         .presentationDragIndicator(.visible)
         // 强制 Sheet 底层 UIKit 容器与 SwiftUI 内容统一锁定深色，根治系统浅色模式下弹出/拖拽时白底与黑底闪变
         .preferredColorScheme(.dark)
+        #if os(macOS)
+        .frame(minWidth: 500, idealWidth: 560, minHeight: 520, idealHeight: 620)
+        #endif
     }
 
     /// 底部常驻选中行编辑栏：列表滚到任意位置点选歌词都能立刻操作，无需滚回顶部

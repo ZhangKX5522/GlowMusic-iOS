@@ -133,7 +133,67 @@ struct MetalStageLayout: Equatable {
     var showTranslation: Bool = true
     var mobileTypography: Bool = true
     var widescreen: Bool = false
+    /// macOS 专属歌词字号缩放系数（iOS 恒为 1.0 零改动）
+    var fontScale: Double = 1.0
 }
+
+#if os(macOS)
+/// macOS 桌面端逐字歌词字号档位（默认「标准 36pt」，比 iPad 48pt 更契合桌面视距）
+enum MacLyricFontSize: String, CaseIterable, Identifiable, Codable {
+    case compact = "compact"
+    case cozy = "cozy"
+    case standard = "standard"
+    case large = "large"
+    case extraLarge = "extraLarge"
+
+    static let userDefaultsKey = "lumia.mac.lyricFontSize.v1"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .compact: return "小（28pt）"
+        case .cozy: return "精巧（32pt）"
+        case .standard: return "标准（36pt）"
+        case .large: return "舒展（42pt）"
+        case .extraLarge: return "大号（48pt）"
+        }
+    }
+
+    var shortLabel: String {
+        switch self {
+        case .compact: return "小"
+        case .cozy: return "精巧"
+        case .standard: return "标准"
+        case .large: return "舒展"
+        case .extraLarge: return "大号"
+        }
+    }
+
+    /// 基于宽屏 48pt 基准的缩放比例
+    var scale: Double {
+        switch self {
+        case .compact: return 28.0 / 48.0
+        case .cozy: return 32.0 / 48.0
+        case .standard: return 36.0 / 48.0
+        case .large: return 42.0 / 48.0
+        case .extraLarge: return 1.0
+        }
+    }
+
+    static func loadPersisted(from defaults: UserDefaults = .standard) -> MacLyricFontSize {
+        guard let raw = defaults.string(forKey: userDefaultsKey),
+              let parsed = MacLyricFontSize(rawValue: raw) else {
+            return .standard
+        }
+        return parsed
+    }
+
+    func save(to defaults: UserDefaults = .standard) {
+        defaults.set(rawValue, forKey: Self.userDefaultsKey)
+    }
+}
+#endif
 
 // MARK: - 1:1 对齐 src/core/config.ts 的运动学与长音常量
 

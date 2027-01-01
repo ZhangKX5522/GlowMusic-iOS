@@ -150,6 +150,7 @@ struct HomeView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
 
+                #if os(iOS)
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showSettingsSheet = true
@@ -159,6 +160,7 @@ struct HomeView: View {
                     }
                     .accessibilityLabel("设置")
                 }
+                #endif
             }
             .sheet(isPresented: $showSettingsSheet) {
                 SettingsSheetView()

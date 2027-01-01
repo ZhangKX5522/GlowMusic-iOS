@@ -328,6 +328,7 @@ struct IPadRecentlyAddedView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
 
+                #if os(iOS)
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showSettingsSheet = true
@@ -337,6 +338,7 @@ struct IPadRecentlyAddedView: View {
                     }
                     .accessibilityLabel("设置")
                 }
+                #endif
             }
             .navigationDestinationForArtistSongs()
             .navigationDestination(for: CatalogCard.self) { card in

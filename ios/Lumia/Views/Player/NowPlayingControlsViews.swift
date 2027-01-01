@@ -169,6 +169,8 @@ extension NowPlayingSheetView {
                             HapticsManager.shared.transportTap(isPrimary: false)
                             player.toggleShuffle()
                         }
+                        .hoverEffect(.highlight)
+                        .help(player.isShuffled ? "关闭随机播放" : "开启随机播放")
                         .accessibilityLabel(player.isShuffled ? "关闭随机播放" : "开启随机播放")
                     }
 
@@ -187,6 +189,8 @@ extension NowPlayingSheetView {
                             player.previousTrack()
                         }
                     }
+                    .hoverEffect(.highlight)
+                    .help(isPodcast ? "快退 15 秒" : "上一首 (⌘←)")
                     .accessibilityLabel(isPodcast ? "快退 15 秒" : "上一首")
 
                     Spacer(minLength: 8)
@@ -200,6 +204,8 @@ extension NowPlayingSheetView {
                         HapticsManager.shared.transportTap(isPrimary: true)
                         player.togglePlayPause()
                     }
+                    .hoverEffect(.highlight)
+                    .help(player.isPlaying ? "暂停 (Space)" : "播放 (Space)")
                     .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
 
                     Spacer(minLength: 8)
@@ -217,6 +223,8 @@ extension NowPlayingSheetView {
                             player.nextTrack()
                         }
                     }
+                    .hoverEffect(.highlight)
+                    .help(isPodcast ? "快进 30 秒" : "下一首 (⌘→)")
                     .accessibilityLabel(isPodcast ? "快进 30 秒" : "下一首")
 
                     Spacer(minLength: 8)
@@ -230,6 +238,8 @@ extension NowPlayingSheetView {
                         ) {
                             showPodcastNotesSheet = true
                         }
+                        .hoverEffect(.highlight)
+                        .help("节目简介")
                         .accessibilityLabel("节目简介")
                     } else {
                         AppleMusicCleanIconButton(
@@ -242,6 +252,8 @@ extension NowPlayingSheetView {
                             HapticsManager.shared.transportTap(isPrimary: false)
                             player.cycleRepeatMode()
                         }
+                        .hoverEffect(.highlight)
+                        .help("切换循环模式")
                         .accessibilityLabel("切换循环模式")
                     }
                 }
@@ -290,6 +302,7 @@ extension NowPlayingSheetView {
                 .buttonStyle(.plain)
                 .glassEffect(.clear.interactive(), in: .circle)
                 .hoverEffect(.highlight)
+                .help(player.showTranslation ? "隐藏歌词翻译" : "显示歌词翻译")
                 .accessibilityLabel("切换歌词翻译")
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .padding(.top, max(32, safeTop + 28))
@@ -330,6 +343,7 @@ extension NowPlayingSheetView {
                     }
                 }
                 .hoverEffect(.highlight)
+                .help(player.showLyrics ? "隐藏逐字歌词" : "显示逐字歌词")
                 .accessibilityLabel(player.showLyrics ? "隐藏歌词" : "显示歌词")
 
                 AppleMusicCleanIconButton(
@@ -343,6 +357,7 @@ extension NowPlayingSheetView {
                     showQueueSheet = true
                 }
                 .hoverEffect(.highlight)
+                .help("待播队列")
                 .accessibilityLabel("待播队列")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
@@ -457,6 +472,22 @@ extension NowPlayingSheetView {
             } label: {
                 Label(player.showTranslation ? "隐藏歌词翻译" : "显示歌词翻译", systemImage: "translate")
             }
+
+            #if os(macOS)
+            Picker(
+                selection: Binding(
+                    get: { player.macLyricFontSize },
+                    set: { player.setMacLyricFontSize($0) }
+                )
+            ) {
+                ForEach(MacLyricFontSize.allCases) { size in
+                    Text(size.label).tag(size)
+                }
+            } label: {
+                Label("逐字歌词字号（\(player.macLyricFontSize.shortLabel)）", systemImage: "textformat.size")
+            }
+            .pickerStyle(.menu)
+            #endif
         }
 
         Section {
@@ -644,6 +675,8 @@ extension NowPlayingSheetView {
                 _ = player.toggleTrackFavorite(track)
                 revealControlsAndResetTimer()
             }
+            .hoverEffect(.highlight)
+            .help(fav ? "取消喜欢" : "喜欢")
             .accessibilityLabel(fav ? "取消喜欢" : "喜欢")
 
             Menu {
@@ -655,6 +688,8 @@ extension NowPlayingSheetView {
                     .frame(width: 38, height: 38)
                     .contentShape(Rectangle())
             }
+            .hoverEffect(.highlight)
+            .help("更多选项")
             .accessibilityLabel("更多选项")
         }
     }

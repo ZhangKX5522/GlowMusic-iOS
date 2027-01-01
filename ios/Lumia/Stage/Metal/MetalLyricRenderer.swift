@@ -414,13 +414,19 @@ final class MetalLyricRenderer {
     private static func resolvedFontSizes(
         contentWidth: Double,
         widescreen: Bool,
-        mobileTypography: Bool
+        mobileTypography: Bool,
+        fontScale: Double = 1.0
     ) -> (lead: Double, backing: Double, leadTrans: Double, backingTrans: Double) {
         if widescreen {
-            let lead: Double = contentWidth < 500 ? 38 : (contentWidth < 560 ? 44 : 48)
+            let baseLead: Double = contentWidth < 500 ? 38 : (contentWidth < 560 ? 44 : 48)
+            let clampedScale = max(0.50, min(1.15, fontScale.isFinite ? fontScale : 1.0))
+            let lead: Double = abs(clampedScale - 1.0) < 0.001
+                ? baseLead
+                : round(max(22.0, min(52.0, baseLead * clampedScale)))
             let backing = round(lead * (32.0 / 48.0))
-            let leadTrans = round(lead * (28.0 / 48.0))
-            let backingTrans = round(max(15.0, backing * (15.0 / 32.0)))
+            let transRatio = abs(clampedScale - 1.0) < 0.001 ? (28.0 / 48.0) : (25.0 / 48.0)
+            let leadTrans = round(max(14.0, lead * transRatio))
+            let backingTrans = round(max(13.0, backing * (15.0 / 32.0)))
             return (lead, backing, leadTrans, backingTrans)
         }
         let lead: Double = mobileTypography
@@ -700,6 +706,7 @@ final class MetalLyricRenderer {
         let prevWidescreen = stageLayout.widescreen
         let prevMobile = stageLayout.mobileTypography
         let prevTrans = stageLayout.showTranslation
+        let prevFontScale = stageLayout.fontScale
 
         stageLayout = layout
         updateContentBounds()
@@ -709,6 +716,7 @@ final class MetalLyricRenderer {
             || prevWidescreen != layout.widescreen
             || prevMobile != layout.mobileTypography
             || prevTrans != layout.showTranslation
+            || abs(prevFontScale - layout.fontScale) > 0.001
         if relayoutExisting && changed && !lines.isEmpty {
             relayout(config: config)
         }
@@ -791,7 +799,8 @@ final class MetalLyricRenderer {
         let fonts = Self.resolvedFontSizes(
             contentWidth: contentWidth,
             widescreen: widescreen,
-            mobileTypography: mobileTypography
+            mobileTypography: mobileTypography,
+            fontScale: stageLayout.fontScale
         )
         let leadFontSize = fonts.lead
         let backingFontSize = fonts.backing
@@ -1499,7 +1508,8 @@ final class MetalLyricRenderer {
         let fonts = Self.resolvedFontSizes(
             contentWidth: contentWidth,
             widescreen: widescreen,
-            mobileTypography: mobileTypography
+            mobileTypography: mobileTypography,
+            fontScale: stageLayout.fontScale
         )
         let leadFontSize = fonts.lead
         let backingFontSize = fonts.backing
