@@ -337,9 +337,15 @@ struct CatalogDetailView: View {
                 Button {
                     player.navigateToArtist(from: track)
                 } label: {
-                    Label("前往艺人", systemImage: "music.mic")
+                    Label(track.backend == "bilibili" ? "查看 UP 主" : "前往艺人", systemImage: track.backend == "bilibili" ? "person.crop.circle" : "music.mic")
                 }
-                if !track.album.isEmpty {
+                if track.backend == "bilibili" {
+                    Button {
+                        player.navigateToAlbum(from: track)
+                    } label: {
+                        Label("查看分集 / 合集", systemImage: "list.bullet.rectangle")
+                    }
+                } else if !track.album.isEmpty {
                     Button {
                         player.navigateToAlbum(from: track)
                     } label: {

@@ -106,6 +106,8 @@ final class PlayerStore {
     var bridgeOnline: Bool = false
     var bridgeSettings: BridgeAppSettings = .default
     var kugouQuality: KugouQuality = .flac
+    var bilibiliQuality: BilibiliQuality = .high192k
+    var mediaCacheLimit: MediaCacheLimitOption = MediaCacheLimitOption.loadPersisted()
     var sourcePolicy: AudioSourcePolicy = .default
     var accounts: AccountsState = .empty
     var appleMusicSyncEnabled: Bool = false
@@ -207,6 +209,7 @@ final class PlayerStore {
     let localNeQualityKey = "glowmusic.localNeQuality.v1"
     let localQqQualityKey = "glowmusic.localQqQuality.v1"
     let localKugouQualityKey = "glowmusic.localKugouQuality.v1"
+    let localBilibiliQualityKey = "glowmusic.localBilibiliQuality.v1"
     let sourcePolicyKey = "glowmusic.audioSourcePolicy.v1"
 
     var api: BridgeAPIClient {
@@ -277,17 +280,50 @@ final class PlayerStore {
 
     // MARK: - Startup & Bridge / Native Refresh
 
+    /// 收集当前资料库、播放列表及已下载曲目引用的全部封面 URL（用于持久缓存预热与容量清理优先保护）
+    func allReferencedArtworkURLs() -> [String] {
+        var urls: [String] = []
+        urls.reserveCapacity(library.favorites.count + library.recent.count + downloads.records.count + 64)
+        for t in library.favorites where !t.artworkUrl.isEmpty { urls.append(t.artworkUrl) }
+        for t in library.recent where !t.artworkUrl.isEmpty { urls.append(t.artworkUrl) }
+        for pl in playlists.playlists {
+            for t in pl.tracks where !t.artworkUrl.isEmpty { urls.append(t.artworkUrl) }
+        }
+        for rec in downloads.records where !rec.track.artworkUrl.isEmpty {
+            urls.append(rec.track.artworkUrl)
+        }
+        return urls
+    }
+
+    func setMediaCacheLimit(_ option: MediaCacheLimitOption) {
+        mediaCacheLimit = option
+        option.save()
+        let preserved = allReferencedArtworkURLs()
+        Task(priority: .utility) {
+            await ArtworkCacheActor.shared.setDiskCacheLimitBytes(
+                option.artworkBudgetBytes,
+                preservingArtworkURLs: preserved
+            )
+            await NativeLyricsService.shared.setDiskCacheLimitBytes(option.lyricBudgetBytes)
+        }
+    }
+
     func bootstrap() async {
         // 启动即静默预热 TTML 词库索引到内存与 O(1) 哈希表，加速后续首次搜词
         Task(priority: .utility) {
             await NativeLyricsService.shared.prewarmIndexes()
         }
-        // 启动后台清理超出 256 MiB 软限的过期封面磁盘缓存，保护资料库仍在引用的封面 (F19)
-        let referencedArtworkURLs = (library.favorites + library.recent).map(\.artworkUrl)
+        // 启动后台按用户设置的缓存上限清理过期磁盘缓存，优先保护播放列表与资料库封面
+        let referencedArtworkURLs = allReferencedArtworkURLs()
+        let cacheLimit = mediaCacheLimit
         Task(priority: .utility) {
-            _ = await ArtworkCacheActor.shared.pruneDiskCacheIfNeeded(preservingArtworkURLs: referencedArtworkURLs)
+            await ArtworkCacheActor.shared.setDiskCacheLimitBytes(
+                cacheLimit.artworkBudgetBytes,
+                preservingArtworkURLs: referencedArtworkURLs
+            )
+            await NativeLyricsService.shared.setDiskCacheLimitBytes(cacheLimit.lyricBudgetBytes)
         }
-        // 优先让当前页（首页与登录态）立即可用；历史补图延后在低优先级后台静默执行，避免与首屏搜索/首页抢占并发连接
+        // 优先让当前页（首页与登录态）立即可用；历史补图与封面离线预热延后在低优先级后台静默执行
         async let healthTask: Void = refreshBridgeHealthAndSettings()
         async let catalogTask: Void = loadCatalogAndCharts()
         _ = await (healthTask, catalogTask)
@@ -297,6 +333,10 @@ final class PlayerStore {
             try? await Task.sleep(for: .milliseconds(900))
             guard !Task.isCancelled, let self else { return }
             await self.repairMissingLibraryArtworks()
+            guard !Task.isCancelled else { return }
+            let urlsToCache = self.allReferencedArtworkURLs()
+            let base = self.bridgeBaseURL
+            await ArtworkCacheActor.shared.prefetchMissingArtworks(urls: urlsToCache, bridgeBaseURL: base)
         }
     }
 
@@ -372,6 +412,7 @@ final class PlayerStore {
         case .netease: accounts.netease = .empty
         case .qq: accounts.qq = .empty
         case .kugou: accounts.kugou = .empty
+        case .bilibili: accounts.bilibili = .empty
         }
         return accountRevision[platform, default: 0]
     }
@@ -408,13 +449,20 @@ final class PlayerStore {
             cachedRecommendedPlaylistsByBackend.removeValue(forKey: "kugou")
             cachedHomeShelvesByBackend.removeValue(forKey: "kugou")
         }
+        if !newPolicy.enableBilibili {
+            accounts.bilibili = .empty
+            cachedChartsByBackend.removeValue(forKey: "bilibili")
+            cachedRecommendedPlaylistsByBackend.removeValue(forKey: "bilibili")
+            cachedHomeShelvesByBackend.removeValue(forKey: "bilibili")
+        }
         rebuildEnabledCatalogAggregates()
         syncAccountScopesAndRefreshMirrors(triggerRefresh: true)
 
-        // 若用户刚刚手动开启了 QQ 音乐或酷狗，仅按需校验新开启平台的账号态（不主动拉取三大音源主页）
+        // 若用户刚刚手动开启了扩展音源，仅按需校验新开启平台的账号态（不主动拉取其他音源主页）
         let newlyEnabledQQ = !oldPolicy.enableQQMusic && newPolicy.enableQQMusic
         let newlyEnabledKugou = !oldPolicy.enableKugou && newPolicy.enableKugou
-        if newlyEnabledQQ || newlyEnabledKugou {
+        let newlyEnabledBili = !oldPolicy.enableBilibili && newPolicy.enableBilibili
+        if newlyEnabledQQ || newlyEnabledKugou || newlyEnabledBili {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 if newlyEnabledQQ && self.sourcePolicy.enableQQMusic {
@@ -422,6 +470,9 @@ final class PlayerStore {
                 }
                 if newlyEnabledKugou && self.sourcePolicy.enableKugou {
                     self.accounts.kugou = await NativeKugouService.shared.verifyAccount()
+                }
+                if newlyEnabledBili && self.sourcePolicy.enableBilibili {
+                    self.accounts.bilibili = await NativeBilibiliService.shared.verifyAccount()
                 }
                 self.syncAccountScopesAndRefreshMirrors(triggerRefresh: true)
             }
@@ -436,8 +487,9 @@ final class PlayerStore {
         async let nativeNe = NativeNeteaseService.shared.verifyAccount()
         async let nativeQq: QQAccountInfo = policy.enableQQMusic ? NativeQqService.shared.verifyAccount() : .empty
         async let nativeKg: KugouAccountInfo = policy.enableKugou ? NativeKugouService.shared.verifyAccount() : .empty
+        async let nativeBili: BilibiliAccountInfo = policy.enableBilibili ? NativeBilibiliService.shared.verifyAccount() : .empty
         async let healthTask = api.checkHealth()
-        let (ne, qq, kg) = await (nativeNe, nativeQq, nativeKg)
+        let (ne, qq, kg, bili) = await (nativeNe, nativeQq, nativeKg, nativeBili)
         guard request == refreshRevision, !Task.isCancelled else { return }
         // 桥接端的登录凭据不能用于本机直连收藏。桥接离线也不阻塞本机镜像恢复。
         for platform in SyncPlatform.allCases where revisions[platform] == accountRevision[platform] && !changingAccounts.contains(platform) {
@@ -445,6 +497,7 @@ final class PlayerStore {
             case .netease: accounts.netease = ne
             case .qq: accounts.qq = sourcePolicy.enableQQMusic ? qq : .empty
             case .kugou: accounts.kugou = sourcePolicy.enableKugou ? kg : .empty
+            case .bilibili: accounts.bilibili = sourcePolicy.enableBilibili ? bili : .empty
             }
         }
         syncAccountScopesAndRefreshMirrors(triggerRefresh: true)
@@ -465,18 +518,22 @@ final class PlayerStore {
         let neKey: String? = (accounts.netease.loggedIn && accounts.netease.uid > 0) ? "\(accounts.netease.uid)" : nil
         let qqKey: String? = (sourcePolicy.enableQQMusic && accounts.qq.loggedIn && !accounts.qq.uin.isEmpty) ? accounts.qq.uin : nil
         let kgKey: String? = (sourcePolicy.enableKugou && accounts.kugou.loggedIn && !accounts.kugou.userid.isEmpty) ? accounts.kugou.userid : nil
+        let biliKey: String? = (sourcePolicy.enableBilibili && accounts.bilibili.loggedIn && !accounts.bilibili.mid.isEmpty) ? accounts.bilibili.mid : nil
 
         let prevNe = mirrorStore.activeScope(for: .netease)?.accountKey
         let prevQq = mirrorStore.activeScope(for: .qq)?.accountKey
         let prevKg = mirrorStore.activeScope(for: .kugou)?.accountKey
+        let prevBili = mirrorStore.activeScope(for: .bilibili)?.accountKey
 
         if prevNe != neKey { favoriteCoordinator.cancelPendingTasks(for: .netease) }
         if prevQq != qqKey { favoriteCoordinator.cancelPendingTasks(for: .qq) }
         if prevKg != kgKey { favoriteCoordinator.cancelPendingTasks(for: .kugou) }
+        if prevBili != biliKey { favoriteCoordinator.cancelPendingTasks(for: .bilibili) }
 
         _ = mirrorStore.updateAccount(platform: .netease, accountKey: neKey)
         _ = mirrorStore.updateAccount(platform: .qq, accountKey: qqKey)
         _ = mirrorStore.updateAccount(platform: .kugou, accountKey: kgKey)
+        _ = mirrorStore.updateAccount(platform: .bilibili, accountKey: biliKey)
 
         if triggerRefresh {
             Task { @MainActor in
@@ -1143,6 +1200,11 @@ final class PlayerStore {
            let kgQ = KugouQuality(rawValue: rawKgQ) {
             kugouQuality = kgQ
         }
+        if let rawBiliQ = defaults.string(forKey: localBilibiliQualityKey),
+           let biliQ = BilibiliQuality(rawValue: rawBiliQ) {
+            bilibiliQuality = biliQ
+        }
+        mediaCacheLimit = MediaCacheLimitOption.loadPersisted()
         if let policyData = defaults.data(forKey: sourcePolicyKey),
            let decodedPolicy = try? JSONDecoder().decode(AudioSourcePolicy.self, from: policyData) {
             sourcePolicy = decodedPolicy

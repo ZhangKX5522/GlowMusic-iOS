@@ -437,10 +437,21 @@ extension NowPlayingSheetView {
             Button {
                 jumpToArtistAndDismiss(track, fromSystemMenu: true)
             } label: {
-                Label("前往艺人 · \(player.displayArtist(for: track))", systemImage: "music.mic")
+                Label(
+                    track.backend == "bilibili"
+                        ? "查看 UP 主 · \(player.displayArtist(for: track))"
+                        : "前往艺人 · \(player.displayArtist(for: track))",
+                    systemImage: track.backend == "bilibili" ? "person.crop.circle" : "music.mic"
+                )
             }
 
-            if !track.album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if track.backend == "bilibili" {
+                Button {
+                    jumpToAlbumAndDismiss(track, fromSystemMenu: true)
+                } label: {
+                    Label("查看分集 / 合集", systemImage: "list.bullet.rectangle")
+                }
+            } else if !track.album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Button {
                     jumpToAlbumAndDismiss(track, fromSystemMenu: true)
                 } label: {
@@ -552,7 +563,7 @@ extension NowPlayingSheetView {
             }
             .buttonStyle(.plain)
 
-            if !albumText.isEmpty {
+            if track.backend == "bilibili" || !albumText.isEmpty {
                 Divider()
                     .overlay(Color.white.opacity(0.14))
                     .padding(.leading, 56)
@@ -561,15 +572,15 @@ extension NowPlayingSheetView {
                     jumpToAlbumAndDismiss(track)
                 } label: {
                     HStack(spacing: 14) {
-                        Image(systemName: "square.stack")
+                        Image(systemName: track.backend == "bilibili" ? "list.bullet.rectangle" : "square.stack")
                             .font(.system(size: 19, weight: .medium))
                             .foregroundStyle(.white.opacity(0.92))
                             .frame(width: 24)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("前往专辑")
+                            Text(track.backend == "bilibili" ? "查看分集 / 合集" : "前往专辑")
                                 .font(.system(size: 16, weight: .medium))
                                 .foregroundStyle(.white)
-                            Text(albumText)
+                            Text(track.backend == "bilibili" ? track.rawId : albumText)
                                 .font(.system(size: 13))
                                 .foregroundStyle(.white.opacity(0.62))
                                 .lineLimit(1)

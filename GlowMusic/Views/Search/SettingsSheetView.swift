@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
-/// 完整播放器设置页（由搜索页右上角原生液态玻璃设置按钮呼出），收录桌面播放器设置页全部配置项
+/// 播放器设置页：简洁分组，电脑桥接服务折叠进二级菜单，内置封面/歌词缓存上限与清理，以及扩展音源管理
 struct SettingsSheetView: View {
     @Environment(PlayerStore.self) private var player
     @Environment(LibraryStore.self) private var library
@@ -13,6 +13,7 @@ struct SettingsSheetView: View {
     @State private var neteaseCookieInput: String = ""
     @State private var qqCookieInput: String = ""
     @State private var kugouCredInput: String = ""
+    @State private var bilibiliCookieInput: String = ""
     @State private var qrImage: UIImage?
     @State private var qrTitle: String = ""
     @State private var qrStatusText: String = ""
@@ -28,64 +29,30 @@ struct SettingsSheetView: View {
     @State private var libraryExportDoc: LibraryJSONDocument?
     @State private var showManualGlowImport = false
     @State private var alertMessage: String?
-    @State private var nativeCacheSummary: String = "统计中..."
+
+    @State private var artworkCacheCount: Int = 0
+    @State private var artworkCacheBytes: Int64 = 0
+    @State private var lyricCacheCount: Int = 0
+    @State private var lyricCacheBytes: Int64 = 0
+    @State private var isLoadingCacheStats: Bool = true
 
     var body: some View {
         NavigationStack {
             List {
-                // 1. Bridge 服务连接（可选，不连电脑手机也能全功能原生直连）
-                Section {
-                    HStack {
-                        Label(
-                            player.bridgeOnline ? "已连接电脑 Bridge" : "独立运行中（未连电脑 Bridge）",
-                            systemImage: player.bridgeOnline ? "checkmark.circle.fill" : "iphone.radiowaves.left.and.right"
-                        )
-                        .foregroundStyle(player.bridgeOnline ? .green : .secondary)
-                        Spacer()
-                        GlassCapsuleActionButton(title: "检测", systemImage: "arrow.clockwise") {
-                            Task { await player.bootstrap() }
-                        }
-                    }
-
-                    TextField("http://192.168.x.x:5174", text: $bridgeInput)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-
-                    GlassCapsuleActionButton(
-                        title: "保存并重新连接",
-                        systemImage: "network",
-                        tint: .accentColor,
-                        prominent: true,
-                        fullWidth: true
-                    ) {
-                        player.setBridgeBaseURL(bridgeInput)
-                        alertMessage = "已更新 Bridge 地址并重新检测连接"
-                    }
-                } header: {
-                    Text("电脑桥接服务 (Bridge · 可选)")
-                } footer: {
-                    Text("不连接电脑时，网易云搜歌与播客、官方榜单、扫码登录、无损播放、离线下载与逐字歌词均由手机原生直连完成。")
-                }
-
-                // 1.5 性能与温控（默认原生 Metal 120Hz，可一键切换 WebGL2 对比；热生效不中断播放）
-                Section {
+                // 1. 体验与性能
+                Section("体验与性能") {
                     Picker("歌词渲染引擎", selection: Binding(
                         get: { player.stageRendererBackend },
-                        set: { newVal in
-                            player.setStageRendererBackend(newVal)
-                        }
+                        set: { player.setStageRendererBackend($0) }
                     )) {
                         ForEach(StageRendererBackend.allCases) { backend in
                             Text(backend.label).tag(backend)
                         }
                     }
 
-                    Picker("歌词舞台渲染模式", selection: Binding(
+                    Picker("舞台渲染模式", selection: Binding(
                         get: { player.stageRenderProfile },
-                        set: { newVal in
-                            player.setStageRenderProfile(newVal)
-                        }
+                        set: { player.setStageRenderProfile($0) }
                     )) {
                         ForEach(StageRenderProfile.allCases) { profile in
                             Text(profile.label).tag(profile)
@@ -94,9 +61,7 @@ struct SettingsSheetView: View {
 
                     Toggle("看歌词时屏幕常亮", isOn: Binding(
                         get: { player.keepScreenAwakeOnLyrics },
-                        set: { newVal in
-                            player.setKeepScreenAwakeOnLyrics(newVal)
-                        }
+                        set: { player.setKeepScreenAwakeOnLyrics($0) }
                     ))
 
                     NavigationLink {
@@ -111,17 +76,7 @@ struct SettingsSheetView: View {
                             }
                         }
                     } label: {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("歌词动效与渲染调试")
-                                Text("物理弹簧、轮廓高光、长音曲线、背景预设与手动特效")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        } icon: {
-                            Image(systemName: "slider.horizontal.3")
-                                .foregroundStyle(Color.accentColor)
-                        }
+                        Label("歌词动效与渲染调试", systemImage: "slider.horizontal.3")
                     }
 
                     Picker("触感反馈", selection: Binding(
@@ -137,40 +92,33 @@ struct SettingsSheetView: View {
                             Text(mode.label).tag(mode)
                         }
                     }
-                } header: {
-                    Text("体验与性能")
-                } footer: {
-                    Text("\(player.stageRendererBackend.summary)\n\(player.stageRenderProfile.summary)\n\(HapticsManager.shared.mode.summary)\n看歌词常亮仅修改系统防息屏标志（零额外发热）；暂停、切回封面或收起后自动恢复息屏。")
                 }
 
-                // 2. 音源、地区与歌词策略
-                Section {
+                // 2. 音质与歌词
+                Section("音质与歌词") {
+                    Picker("网易云首选音质", selection: Binding(
+                        get: { player.bridgeSettings.neteaseQuality },
+                        set: { newVal in
+                            player.bridgeSettings.neteaseQuality = newVal
+                            player.saveLocalLyricPreferences()
+                            Task { await player.updateBridgeSettings(["neteaseQuality": newVal.rawValue]) }
+                        }
+                    )) {
+                        ForEach(NetEaseQuality.allCases) { q in
+                            Text(q.label).tag(q)
+                        }
+                    }
+
                     Picker("搜词引擎模式", selection: Binding(
                         get: { player.lyricEngineMode },
-                        set: { newVal in
-                            player.setLyricEngineMode(newVal)
-                        }
+                        set: { player.setLyricEngineMode($0) }
                     )) {
                         ForEach(LyricEngineMode.allCases) { mode in
                             Text(mode.label).tag(mode)
                         }
                     }
 
-                    if player.bridgeOnline {
-                        Picker("电脑端默认播放模式", selection: Binding(
-                            get: { player.bridgeSettings.activeBackend },
-                            set: { newVal in
-                                player.bridgeSettings.activeBackend = newVal
-                                Task { await player.updateBridgeSettings(["activeBackend": newVal.rawValue]) }
-                            }
-                        )) {
-                            ForEach(MusicBackend.allCases) { b in
-                                Text(b.displayName).tag(b)
-                            }
-                        }
-                    }
-
-                    Picker("Apple Music 账号地区", selection: Binding(
+                    Picker("Apple Music 地区", selection: Binding(
                         get: { player.bridgeSettings.storefront },
                         set: { newVal in
                             player.bridgeSettings.storefront = newVal
@@ -196,7 +144,7 @@ struct SettingsSheetView: View {
                         }
                     }
 
-                    Toggle("全平台歌词竞速（QQ / 酷狗 / 网易云）", isOn: Binding(
+                    Toggle("全平台歌词竞速", isOn: Binding(
                         get: { player.sourcePolicy.enableMultiPlatformLyricRacing },
                         set: { newVal in
                             var updated = player.sourcePolicy
@@ -205,7 +153,7 @@ struct SettingsSheetView: View {
                         }
                     ))
 
-                    Toggle("自动跨源补全中文翻译", isOn: Binding(
+                    Toggle("自动补全中文翻译", isOn: Binding(
                         get: { player.bridgeSettings.autoBackfillTranslation },
                         set: { newVal in
                             player.bridgeSettings.autoBackfillTranslation = newVal
@@ -213,44 +161,9 @@ struct SettingsSheetView: View {
                             Task { await player.updateBridgeSettings(["autoBackfillTranslation": newVal]) }
                         }
                     ))
-
-                    Picker("网易云首选音质", selection: Binding(
-                        get: { player.bridgeSettings.neteaseQuality },
-                        set: { newVal in
-                            player.bridgeSettings.neteaseQuality = newVal
-                            player.saveLocalLyricPreferences()
-                            Task { await player.updateBridgeSettings(["neteaseQuality": newVal.rawValue]) }
-                        }
-                    )) {
-                        ForEach(NetEaseQuality.allCases) { q in
-                            Text(q.label).tag(q)
-                        }
-                    }
-
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("原生歌词本地缓存")
-                                .font(.subheadline)
-                            Text(nativeCacheSummary)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        GlassCapsuleActionButton(title: "清理缓存", systemImage: "trash", foreground: .red) {
-                            Task {
-                                await NativeLyricsService.shared.clearDiskCache(includeIndexes: false)
-                                await refreshNativeCacheStats()
-                                alertMessage = "已清空本地歌词缓存（保留 TTML 词库索引以省流量）"
-                            }
-                        }
-                    }
-                } header: {
-                    Text("网易云音质与多源歌词")
-                } footer: {
-                    Text("默认以网易云音乐为主音源，避免同时加载多平台消耗流量与电量。开启「全平台歌词竞速」时仍会并行匹配 TTML / QRC / KRC / YRC 逐字歌词；关闭后则仅使用已启用音源与 TTML。")
                 }
 
-                // 3. 网易云音乐主源账号登录（手机原生直连扫码 + Cookie）
+                // 3. 网易云音乐主源账号
                 Section("网易云音乐账号") {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
@@ -293,15 +206,15 @@ struct SettingsSheetView: View {
                     }
 
                     if player.accounts.netease.loggedIn {
-                        Toggle("点喜欢自动同步到网易云音乐", isOn: Binding(
+                        Toggle("点喜欢自动同步到网易云", isOn: Binding(
                             get: { player.favoriteCoordinator.isSyncEnabled(for: .netease) },
                             set: { player.favoriteCoordinator.setSyncEnabled($0, for: .netease) }
                         ))
                     }
                 }
 
-                // 3.5 下载与离线存储管理
-                Section {
+                // 4. 下载与离线
+                Section("下载与离线") {
                     NavigationLink {
                         DownloadsManagerView()
                     } label: {
@@ -311,6 +224,7 @@ struct SettingsSheetView: View {
                             Text("\(downloads.completedRecords.count) 项 · \(DownloadsManagerView.formatBytes(downloads.totalDownloadedBytes))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                                .lineLimit(1)
                         }
                     }
 
@@ -335,7 +249,7 @@ struct SettingsSheetView: View {
                             downloads.updateSettings(s)
                         }
                     )) {
-                        Text(NetEaseQuality.standard.label + "（推荐省空间）").tag(NetEaseQuality.standard)
+                        Text(NetEaseQuality.standard.label).tag(NetEaseQuality.standard)
                         Text(NetEaseQuality.exhigh.label).tag(NetEaseQuality.exhigh)
                     }
 
@@ -361,7 +275,7 @@ struct SettingsSheetView: View {
                         in: 1...3
                     )
 
-                    Toggle("下载歌曲时自动离线缓存歌词", isOn: Binding(
+                    Toggle("下载时缓存歌词", isOn: Binding(
                         get: { downloads.settings.cacheLyricsWithAudio },
                         set: { v in
                             var s = downloads.settings
@@ -369,21 +283,75 @@ struct SettingsSheetView: View {
                             downloads.updateSettings(s)
                         }
                     ))
-                } header: {
-                    Text("批量下载与离线播放")
-                } footer: {
-                    Text("长播客单集 320k 体积可达 100MB+，默认推荐播客使用标准 128k 音质以节省空间。已下载的歌曲与播客在断网或飞行模式下自动离线优先播放。")
                 }
 
-                // 3.6 其他扩展音源（默认隐藏，避免加载与搜索时并发三源增加流量与功耗）
-                Section {
+                // 5. 封面与歌词本地缓存（用户自定上限 + 分类/一键清理）
+                Section("封面与歌词缓存") {
+                    Picker("缓存上限", selection: Binding(
+                        get: { player.mediaCacheLimit },
+                        set: { newLimit in
+                            player.setMediaCacheLimit(newLimit)
+                            Task {
+                                try? await Task.sleep(for: .milliseconds(250))
+                                await refreshMediaCacheStats()
+                            }
+                        }
+                    )) {
+                        ForEach(MediaCacheLimitOption.allCases) { opt in
+                            Text(opt.label).tag(opt)
+                        }
+                    }
+
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("封面缓存")
+                                .font(.subheadline)
+                            Text(isLoadingCacheStats ? "统计中..." : "\(artworkCacheCount) 张 · \(formatCacheBytes(artworkCacheBytes))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        GlassCapsuleActionButton(title: "清理", systemImage: "trash", foreground: .red) {
+                            Task {
+                                await ArtworkCacheActor.shared.clearRemoteDiskCache()
+                                await refreshMediaCacheStats()
+                                alertMessage = "已清空本地封面缓存"
+                            }
+                        }
+                        .disabled(artworkCacheBytes == 0)
+                    }
+
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("歌词缓存")
+                                .font(.subheadline)
+                            Text(isLoadingCacheStats ? "统计中..." : "\(lyricCacheCount) 首 · \(formatCacheBytes(lyricCacheBytes))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        GlassCapsuleActionButton(title: "清理", systemImage: "trash", foreground: .red) {
+                            Task {
+                                await NativeLyricsService.shared.clearDiskCache(includeIndexes: false)
+                                await refreshMediaCacheStats()
+                                alertMessage = "已清空本地歌词缓存"
+                            }
+                        }
+                        .disabled(lyricCacheBytes == 0)
+                    }
+                }
+
+                // 6. 扩展音源（二级页，含 QQ / 酷狗 / 哔哩哔哩 / Apple Music）
+                Section("扩展音源") {
                     NavigationLink {
                         SecondaryAudioSourcesSettingsView(
                             qqCookieInput: $qqCookieInput,
                             kugouCredInput: $kugouCredInput,
+                            bilibiliCookieInput: $bilibiliCookieInput,
                             alertMessage: $alertMessage,
                             onStartQqQR: { mode in startQqQRLogin(mode: mode) },
-                            onStartKugouQR: { startKugouQRLogin() }
+                            onStartKugouQR: { startKugouQRLogin() },
+                            onStartBilibiliQR: { startBilibiliQRLogin() }
                         )
                     } label: {
                         HStack {
@@ -392,16 +360,13 @@ struct SettingsSheetView: View {
                             Text(secondarySourcesStatusSummary)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                                .lineLimit(1)
                         }
                     }
-                } header: {
-                    Text("扩展音源（高级）")
-                } footer: {
-                    Text("QQ 音乐与酷狗概念版默认隐藏且不发任何网络请求；如需使用，请进入此处手动开启后再切换。")
                 }
 
-                // 4. 资料库与手动长音特效 JSON 迁移
-                Section("个人资料库与手动特效备份 (Win / Mac / iOS 互通)") {
+                // 7. 备份与连接（电脑桥接服务折叠进二级菜单）
+                Section("备份与连接") {
                     GlassEffectContainer(spacing: 10) {
                         HStack(spacing: 10) {
                             GlassCapsuleActionButton(title: "导入收藏备份", systemImage: "square.and.arrow.down", fullWidth: true) {
@@ -417,16 +382,28 @@ struct SettingsSheetView: View {
                     }
 
                     GlassCapsuleActionButton(
-                        title: "导入 Windows 手动歌词特效备份 (.json)",
+                        title: "导入手动歌词特效 (.json)",
                         systemImage: "sparkles",
                         fullWidth: true
                     ) {
                         showManualGlowImport = true
                     }
 
-                    Text("当前本地独立资料库：\(library.favorites.count) 首收藏、\(library.recent.count) 条播放记录；手动特效曲目：\(player.manualGlowBackup.count) 首。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    NavigationLink {
+                        BridgeConnectionSettingsView(
+                            bridgeInput: $bridgeInput,
+                            alertMessage: $alertMessage
+                        )
+                    } label: {
+                        HStack {
+                            Label("电脑桥接服务", systemImage: "desktopcomputer")
+                            Spacer()
+                            Text(player.bridgeOnline ? "已连接" : "未连接")
+                                .font(.caption)
+                                .foregroundStyle(player.bridgeOnline ? .green : .secondary)
+                                .lineLimit(1)
+                        }
+                    }
                 }
 
                 if let alertMessage {
@@ -454,7 +431,7 @@ struct SettingsSheetView: View {
             }
             .onAppear {
                 bridgeInput = player.bridgeBaseURL
-                Task { await refreshNativeCacheStats() }
+                Task { await refreshMediaCacheStats() }
             }
             .onDisappear {
                 cancelQR()
@@ -487,7 +464,7 @@ struct SettingsSheetView: View {
                     defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                     if let data = try? Data(contentsOf: url),
                        let added = try? player.importManualGlowJSON(data) {
-                        alertMessage = "已导入 \(added) 条手动长音光效标记并推送至歌词引擎"
+                        alertMessage = "已导入 \(added) 条手动长音光效标记"
                     } else {
                         alertMessage = "手动特效备份 JSON 解析失败"
                     }
@@ -499,9 +476,6 @@ struct SettingsSheetView: View {
                 qrLoginSheetContent
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
-            }
-            .onDisappear {
-                cancelQR()
             }
         }
     }
@@ -525,7 +499,7 @@ struct SettingsSheetView: View {
                     VStack(spacing: 12) {
                         ProgressView()
                             .controlSize(.large)
-                        Text("正在向官方服务器获取二维码...")
+                        Text("正在获取二维码...")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -547,9 +521,9 @@ struct SettingsSheetView: View {
                 if let img = qrImage {
                     GlassEffectContainer(spacing: 10) {
                         HStack(spacing: 10) {
-                            GlassCapsuleActionButton(title: "保存二维码到相册", systemImage: "square.and.arrow.down", tint: .accentColor, prominent: true) {
+                            GlassCapsuleActionButton(title: "保存二维码", systemImage: "square.and.arrow.down", tint: .accentColor, prominent: true) {
                                 UIImageWriteToSavedPhotosAlbum(img, nil, nil, nil)
-                                qrSavedHint = "已保存到相册，可去对应 App 点「扫一扫 → 相册」扫码"
+                                qrSavedHint = "已保存到相册"
                             }
                             if let rawUrl = qrRawUrl, !rawUrl.isEmpty {
                                 GlassCapsuleActionButton(title: "复制链接", systemImage: "doc.on.doc") {
@@ -580,19 +554,29 @@ struct SettingsSheetView: View {
         }
     }
 
-    private func refreshNativeCacheStats() async {
-        let stats = await NativeLyricsService.shared.cacheStatistics()
+    private func refreshMediaCacheStats() async {
+        async let artStats = ArtworkCacheActor.shared.diskCacheStatistics()
+        async let lyrStats = NativeLyricsService.shared.cacheStatistics()
+        let (art, lyr) = await (artStats, lyrStats)
+        artworkCacheCount = art.imageCount
+        artworkCacheBytes = art.totalBytes
+        lyricCacheCount = lyr.lyricCount
+        lyricCacheBytes = lyr.totalBytes
+        isLoadingCacheStats = false
+    }
+
+    private func formatCacheBytes(_ bytes: Int64) -> String {
+        if bytes <= 0 { return "0 KB" }
         let formatter = ByteCountFormatter()
-        formatter.allowedUnits = [.useKB, .useMB]
+        formatter.allowedUnits = [.useKB, .useMB, .useGB]
         formatter.countStyle = .file
-        let sizeStr = formatter.string(fromByteCount: stats.totalBytes)
-        nativeCacheSummary = "已缓存 \(stats.lyricCount) 首歌词 · 共占用 \(sizeStr)"
+        return formatter.string(fromByteCount: bytes)
     }
 
     private func startNeteaseQRLogin() {
         cancelQR()
         let token = qrSessionToken
-        qrTitle = "网易云音乐 App 扫码"
+        qrTitle = "网易云音乐扫码"
         qrStatusText = "正在生成二维码..."
         qrSavedHint = nil
         qrRawUrl = nil
@@ -603,16 +587,15 @@ struct SettingsSheetView: View {
                 guard !Task.isCancelled, qrSessionToken == token else { return }
                 guard start.ok, let key = start.unikey, let dataUrl = start.qrDataUrl,
                       let img = decodeBase64Image(dataUrl) else {
-                    qrStatusText = start.error ?? "生成二维码失败，请检查网络连接"
+                    qrStatusText = start.error ?? "生成二维码失败"
                     return
                 }
                 qrImage = img
                 qrRawUrl = start.qrUrl
-                qrStatusText = start.message ?? "请使用网易云音乐 App 扫描二维码（可保存相册扫码）"
+                qrStatusText = start.message ?? "请使用网易云音乐 App 扫码登录"
                 for _ in 0..<120 {
                     try? await Task.sleep(for: .milliseconds(1500))
                     guard !Task.isCancelled, qrSessionToken == token else { return }
-                    // 切到外部 App 从相册扫码时后台网络可能短暂中断，忽略瞬时网络异常继续轮询
                     guard let poll = try? await player.pollNeteaseQR(key: key) else { continue }
                     guard !Task.isCancelled, qrSessionToken == token else { return }
                     qrStatusText = poll.message ?? "等待扫码..."
@@ -647,11 +630,11 @@ struct SettingsSheetView: View {
                 guard !Task.isCancelled, qrSessionToken == token else { return }
                 guard start.ok, let key = start.key, let dataUrl = start.qrDataUrl,
                       let img = decodeBase64Image(dataUrl) else {
-                    qrStatusText = start.error ?? "生成二维码失败，请检查网络连接"
+                    qrStatusText = start.error ?? "生成二维码失败"
                     return
                 }
                 qrImage = img
-                qrStatusText = start.message ?? (mode == "wx" ? "请用微信扫描二维码" : "请用手机 QQ 扫描二维码")
+                qrStatusText = start.message ?? (mode == "wx" ? "请用微信扫码" : "请用手机 QQ 扫码")
                 for _ in 0..<120 {
                     try? await Task.sleep(for: .milliseconds(1500))
                     guard !Task.isCancelled, qrSessionToken == token else { return }
@@ -678,8 +661,8 @@ struct SettingsSheetView: View {
     private func startKugouQRLogin() {
         cancelQR()
         let token = qrSessionToken
-        qrTitle = "酷狗概念版 App 扫码"
-        qrStatusText = "正在生成酷狗概念版二维码..."
+        qrTitle = "酷狗概念版扫码"
+        qrStatusText = "正在生成二维码..."
         qrSavedHint = nil
         qrRawUrl = nil
         showQRSheet = true
@@ -689,22 +672,65 @@ struct SettingsSheetView: View {
                 guard !Task.isCancelled, qrSessionToken == token else { return }
                 guard start.ok, let key = start.key, let dataUrl = start.qrDataUrl,
                       let img = decodeBase64Image(dataUrl) else {
-                    qrStatusText = start.error ?? "生成二维码失败，请检查网络连接"
+                    qrStatusText = start.error ?? "生成二维码失败"
                     return
                 }
                 qrImage = img
                 qrRawUrl = start.qrUrl
-                qrStatusText = start.message ?? "请使用「酷狗概念版」App 扫一扫登录"
+                qrStatusText = start.message ?? "请使用酷狗概念版 App 扫码登录"
                 for _ in 0..<120 {
                     try? await Task.sleep(for: .milliseconds(1500))
                     guard !Task.isCancelled, qrSessionToken == token else { return }
                     guard let poll = try? await player.pollKugouQR(key: key) else { continue }
                     guard !Task.isCancelled, qrSessionToken == token else { return }
-                    qrStatusText = poll.message ?? "等待酷狗概念版扫码..."
+                    qrStatusText = poll.message ?? "等待扫码..."
                     if poll.code == 800 { return }
                     if poll.loggedIn == true {
                         showQRSheet = false
                         alertMessage = "酷狗概念版扫码登录成功"
+                        return
+                    }
+                }
+                if !Task.isCancelled && qrSessionToken == token {
+                    qrStatusText = "二维码已超时，请重新生成"
+                }
+            } catch {
+                guard !Task.isCancelled, qrSessionToken == token else { return }
+                qrStatusText = "获取二维码失败：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func startBilibiliQRLogin() {
+        cancelQR()
+        let token = qrSessionToken
+        qrTitle = "哔哩哔哩 App 扫码"
+        qrStatusText = "正在生成二维码..."
+        qrSavedHint = nil
+        qrRawUrl = nil
+        showQRSheet = true
+        qrPollTask = Task {
+            do {
+                let start = try await player.startBilibiliQR()
+                guard !Task.isCancelled, qrSessionToken == token else { return }
+                guard start.ok, let key = start.key, let dataUrl = start.qrDataUrl,
+                      let img = decodeBase64Image(dataUrl) else {
+                    qrStatusText = start.error ?? "生成二维码失败"
+                    return
+                }
+                qrImage = img
+                qrRawUrl = start.qrUrl
+                qrStatusText = start.message ?? "请使用哔哩哔哩 App 扫码登录"
+                for _ in 0..<120 {
+                    try? await Task.sleep(for: .milliseconds(1500))
+                    guard !Task.isCancelled, qrSessionToken == token else { return }
+                    guard let poll = try? await player.pollBilibiliQR(key: key) else { continue }
+                    guard !Task.isCancelled, qrSessionToken == token else { return }
+                    qrStatusText = poll.message ?? "等待扫码..."
+                    if poll.code == 800 { return }
+                    if poll.loggedIn == true {
+                        showQRSheet = false
+                        alertMessage = "哔哩哔哩账号扫码登录成功"
                         return
                     }
                 }
@@ -732,8 +758,9 @@ struct SettingsSheetView: View {
         var enabled: [String] = []
         if player.sourcePolicy.enableQQMusic { enabled.append("QQ") }
         if player.sourcePolicy.enableKugou { enabled.append("酷狗") }
+        if player.sourcePolicy.enableBilibili { enabled.append("B站") }
         if player.sourcePolicy.enableAppleMusicSearch { enabled.append("Apple") }
-        return enabled.isEmpty ? "默认已关闭" : "已开：\(enabled.joined(separator: " / "))"
+        return enabled.isEmpty ? "已关闭" : enabled.joined(separator: " / ")
     }
 
     private func decodeBase64Image(_ dataUrl: String) -> UIImage? {
@@ -744,21 +771,93 @@ struct SettingsSheetView: View {
     }
 }
 
-/// 扩展音源二级管理页：默认彻底关闭 QQ 音乐与酷狗概念版，仅当用户手动打开后才展示登录、音质与前台入口
+/// 电脑桥接服务二级配置页
+private struct BridgeConnectionSettingsView: View {
+    @Environment(PlayerStore.self) private var player
+
+    @Binding var bridgeInput: String
+    @Binding var alertMessage: String?
+
+    var body: some View {
+        List {
+            Section("连接状态") {
+                HStack {
+                    Label(
+                        player.bridgeOnline ? "已连接 Bridge" : "未连接",
+                        systemImage: player.bridgeOnline ? "checkmark.circle.fill" : "desktopcomputer"
+                    )
+                    .foregroundStyle(player.bridgeOnline ? .green : .secondary)
+                    Spacer()
+                    GlassCapsuleActionButton(title: "检测", systemImage: "arrow.clockwise") {
+                        Task { await player.bootstrap() }
+                    }
+                }
+
+                TextField("http://192.168.x.x:5174", text: $bridgeInput)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+
+                GlassCapsuleActionButton(
+                    title: "保存并重新连接",
+                    systemImage: "network",
+                    tint: .accentColor,
+                    prominent: true,
+                    fullWidth: true
+                ) {
+                    player.setBridgeBaseURL(bridgeInput)
+                    alertMessage = "已更新 Bridge 地址并重新检测连接"
+                }
+            }
+
+            if player.bridgeOnline {
+                Section("桌面端模式") {
+                    Picker("默认播放模式", selection: Binding(
+                        get: { player.bridgeSettings.activeBackend },
+                        set: { newVal in
+                            player.bridgeSettings.activeBackend = newVal
+                            Task { await player.updateBridgeSettings(["activeBackend": newVal.rawValue]) }
+                        }
+                    )) {
+                        ForEach(MusicBackend.allCases) { b in
+                            Text(b.displayName).tag(b)
+                        }
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("电脑桥接服务")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// 扩展音源二级管理页：默认关闭 QQ / 酷狗 / 哔哩哔哩 / Apple Music，按需开启
 private struct SecondaryAudioSourcesSettingsView: View {
     @Environment(PlayerStore.self) private var player
 
     @Binding var qqCookieInput: String
     @Binding var kugouCredInput: String
+    @Binding var bilibiliCookieInput: String
     @Binding var alertMessage: String?
 
     let onStartQqQR: (String) -> Void
     let onStartKugouQR: () -> Void
+    let onStartBilibiliQR: () -> Void
 
     var body: some View {
         List {
-            Section {
-                Toggle("启用 QQ 音乐音源", isOn: Binding(
+            Section("音源开关") {
+                Toggle("哔哩哔哩", isOn: Binding(
+                    get: { player.sourcePolicy.enableBilibili },
+                    set: { newVal in
+                        var updated = player.sourcePolicy
+                        updated.enableBilibili = newVal
+                        player.updateSourcePolicy(updated)
+                    }
+                ))
+
+                Toggle("QQ 音乐", isOn: Binding(
                     get: { player.sourcePolicy.enableQQMusic },
                     set: { newVal in
                         var updated = player.sourcePolicy
@@ -767,7 +866,7 @@ private struct SecondaryAudioSourcesSettingsView: View {
                     }
                 ))
 
-                Toggle("启用酷狗概念版音源", isOn: Binding(
+                Toggle("酷狗概念版", isOn: Binding(
                     get: { player.sourcePolicy.enableKugou },
                     set: { newVal in
                         var updated = player.sourcePolicy
@@ -776,7 +875,7 @@ private struct SecondaryAudioSourcesSettingsView: View {
                     }
                 ))
 
-                Toggle("启用 Apple Music 目录搜索", isOn: Binding(
+                Toggle("Apple Music 搜索", isOn: Binding(
                     get: { player.sourcePolicy.enableAppleMusicSearch },
                     set: { newVal in
                         var updated = player.sourcePolicy
@@ -784,15 +883,67 @@ private struct SecondaryAudioSourcesSettingsView: View {
                         player.updateSourcePolicy(updated)
                     }
                 ))
-            } header: {
-                Text("音源开关")
-            } footer: {
-                Text("本 App 默认以网易云音乐为主音源。关闭其他音源可避免启动、加载推荐与搜索时并发多平台带来的流量消耗和电量损耗；开启后也仅在您手动切换对应音源时按需加载。")
+            }
+
+            if player.sourcePolicy.enableBilibili {
+                Section("哔哩哔哩") {
+                    Picker("首选音质", selection: Binding(
+                        get: { player.bilibiliQuality },
+                        set: { newVal in
+                            player.bilibiliQuality = newVal
+                            player.saveLocalLyricPreferences()
+                        }
+                    )) {
+                        ForEach(BilibiliQuality.allCases) { q in
+                            Text(q.label).tag(q)
+                        }
+                    }
+
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(player.accounts.bilibili.loggedIn ? player.accounts.bilibili.nickname : "未登录")
+                                .font(.headline)
+                            Text(player.accounts.bilibili.loggedIn ? player.accounts.bilibili.vipLabel : player.accounts.bilibili.message)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        GlassEffectContainer(spacing: 8) {
+                            HStack(spacing: 8) {
+                                GlassCapsuleActionButton(title: "扫码登录", systemImage: "qrcode") {
+                                    onStartBilibiliQR()
+                                }
+                                if player.accounts.bilibili.loggedIn {
+                                    GlassCapsuleActionButton(title: "退出", foreground: .red) {
+                                        Task {
+                                            await player.logoutBilibili()
+                                            alertMessage = "已退出哔哩哔哩账号"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        TextField("粘贴 SESSDATA Cookie", text: $bilibiliCookieInput)
+                            .textFieldStyle(.roundedBorder)
+                            .textInputAutocapitalization(.never)
+                        GlassCapsuleActionButton(title: "绑定") {
+                            let c = bilibiliCookieInput
+                            Task {
+                                let info = await player.saveBilibiliCookie(c)
+                                bilibiliCookieInput = ""
+                                alertMessage = info.loggedIn ? "哔哩哔哩登录成功：\(info.nickname)" : info.message
+                            }
+                        }
+                    }
+                }
             }
 
             if player.sourcePolicy.enableQQMusic {
-                Section("QQ 音乐音质与账号") {
-                    Picker("QQ 音乐首选音质", selection: Binding(
+                Section("QQ 音乐") {
+                    Picker("首选音质", selection: Binding(
                         get: { player.bridgeSettings.qqQuality },
                         set: { newVal in
                             player.bridgeSettings.qqQuality = newVal
@@ -836,7 +987,7 @@ private struct SecondaryAudioSourcesSettingsView: View {
                     }
 
                     HStack(spacing: 8) {
-                        TextField("粘贴 QQ 音乐 Cookie（需含 qm_keyst）", text: $qqCookieInput)
+                        TextField("粘贴 QQ 音乐 Cookie", text: $qqCookieInput)
                             .textFieldStyle(.roundedBorder)
                             .textInputAutocapitalization(.never)
                         GlassCapsuleActionButton(title: "绑定") {
@@ -859,8 +1010,8 @@ private struct SecondaryAudioSourcesSettingsView: View {
             }
 
             if player.sourcePolicy.enableKugou {
-                Section("酷狗概念版音质与账号") {
-                    Picker("酷狗概念版首选音质", selection: Binding(
+                Section("酷狗概念版") {
+                    Picker("首选音质", selection: Binding(
                         get: { player.kugouQuality },
                         set: { newVal in
                             player.kugouQuality = newVal
@@ -913,7 +1064,7 @@ private struct SecondaryAudioSourcesSettingsView: View {
                     }
 
                     if player.accounts.kugou.loggedIn {
-                        Toggle("点喜欢自动同步到酷狗概念版", isOn: Binding(
+                        Toggle("点喜欢自动同步到酷狗", isOn: Binding(
                             get: { player.favoriteCoordinator.isSyncEnabled(for: .kugou) },
                             set: { player.favoriteCoordinator.setSyncEnabled($0, for: .kugou) }
                         ))

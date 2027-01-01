@@ -48,6 +48,7 @@ enum SearchSourceFilter: String, Codable, CaseIterable, Identifiable, Sendable {
     case netease
     case qq
     case kugou
+    case bilibili
     case itunes
 
     var id: String { rawValue }
@@ -58,11 +59,12 @@ enum SearchSourceFilter: String, Codable, CaseIterable, Identifiable, Sendable {
         case .netease: return "网易云"
         case .qq: return "QQ 音乐"
         case .kugou: return "酷狗概念版"
+        case .bilibili: return "哔哩哔哩"
         case .itunes: return "Apple Music"
         }
     }
 
-    static let concretePlatforms: [SearchSourceFilter] = [.netease, .qq, .kugou, .itunes]
+    static let concretePlatforms: [SearchSourceFilter] = [.netease, .qq, .kugou, .bilibili, .itunes]
 }
 
 /// 目录搜索请求的实体范围：按界面真实消费字段精确裁剪请求数，避免为未展示的专辑/歌单拖慢首屏
@@ -305,6 +307,33 @@ enum KugouQuality: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum BilibiliQuality: String, Codable, CaseIterable, Identifiable {
+    case standard64k
+    case high132k
+    case high192k
+    case hires
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .standard64k: return "流畅 64k"
+        case .high132k: return "标准 132k"
+        case .high192k: return "高品 192k"
+        case .hires: return "Hi-Res 无损"
+        }
+    }
+
+    var dashAudioId: Int {
+        switch self {
+        case .standard64k: return 30216
+        case .high132k: return 30232
+        case .high192k: return 30280
+        case .hires: return 30251
+        }
+    }
+}
+
 enum RepeatMode: String, Codable, CaseIterable {
     case off
     case all
@@ -410,6 +439,8 @@ struct TrackItem: Codable, Identifiable, Hashable, Sendable {
     var kugouSqHash: String?
     var kugouAlbumId: String?
     var kugouAlbumAudioId: String?
+    /// 哔哩哔哩视频分 P 对应的 cid（单 P 可为 nil，播前自动解析）
+    var bilibiliCid: Int?
 
     /// 离线内嵌歌词（供演示曲或本地导入使用）
     var inlineLyricFormat: LyricFormat?
@@ -470,6 +501,9 @@ struct TrackItem: Codable, Identifiable, Hashable, Sendable {
         case "kugou":
             let hash = cleanedRaw.replacingOccurrences(of: #"^kugou:"#, with: "", options: [.regularExpression, .caseInsensitive]).lowercased()
             return TrackOrigin(provider: "kugou", namespace: "hash", songID: hash, storefront: nil)
+        case "bilibili":
+            let bvid = cleanedRaw.replacingOccurrences(of: #"^(?:bili:|bilibili:)"#, with: "", options: [.regularExpression, .caseInsensitive])
+            return TrackOrigin(provider: "bilibili", namespace: "bvid", songID: bvid, storefront: nil)
         case "itunes", "apple_music":
             let cid = cleanedRaw.replacingOccurrences(of: #"^(?:itunes:|apple:|am:)"#, with: "", options: [.regularExpression, .caseInsensitive])
             let ns = (cid.allSatisfy(\.isNumber) && !cid.isEmpty) ? "catalog_id" : "local"
@@ -498,6 +532,7 @@ struct TrackItem: Codable, Identifiable, Hashable, Sendable {
         case "netease": return "网易云"
         case "qq": return "QQ"
         case "kugou": return "酷狗概念版"
+        case "bilibili": return "哔哩哔哩"
         case "itunes", "smtc", "apple_music": return "Apple Music"
         case "local": return "演示"
         default: return backend.uppercased()
@@ -534,6 +569,7 @@ struct TrackItem: Codable, Identifiable, Hashable, Sendable {
         kugouSqHash: String? = nil,
         kugouAlbumId: String? = nil,
         kugouAlbumAudioId: String? = nil,
+        bilibiliCid: Int? = nil,
         inlineLyricFormat: LyricFormat? = nil,
         inlineLyricContent: String? = nil,
         inlineTranslationLrc: String? = nil,
@@ -580,6 +616,7 @@ struct TrackItem: Codable, Identifiable, Hashable, Sendable {
         self.kugouSqHash = kugouSqHash
         self.kugouAlbumId = kugouAlbumId
         self.kugouAlbumAudioId = kugouAlbumAudioId
+        self.bilibiliCid = bilibiliCid
         self.inlineLyricFormat = inlineLyricFormat
         self.inlineLyricContent = inlineLyricContent
         self.inlineTranslationLrc = inlineTranslationLrc
@@ -603,7 +640,7 @@ struct TrackItem: Codable, Identifiable, Hashable, Sendable {
         case durationSec, artworkUrl, previewUrl, appleMusicUrl, trackViewUrl
         case traits, key, addedAt, playedAt
         case artistId, albumId, discNumber, trackNumber, isrc, origin, kugouFileId, isPlayable
-        case kugouHqHash, kugouSqHash, kugouAlbumId, kugouAlbumAudioId
+        case kugouHqHash, kugouSqHash, kugouAlbumId, kugouAlbumAudioId, bilibiliCid
         case inlineLyricFormat, inlineLyricContent, inlineTranslationLrc, manualGlowTrackKey
         case mediaKind, podcastRadioId, podcastProgramId, podcastShowName
         case episodeDescription, publishTimeMs, serialNumber, programFeeType, isPurchased
@@ -641,6 +678,7 @@ struct TrackItem: Codable, Identifiable, Hashable, Sendable {
         kugouSqHash = try c.decodeIfPresent(String.self, forKey: .kugouSqHash)
         kugouAlbumId = try c.decodeIfPresent(String.self, forKey: .kugouAlbumId)
         kugouAlbumAudioId = try c.decodeIfPresent(String.self, forKey: .kugouAlbumAudioId)
+        bilibiliCid = try c.decodeIfPresent(Int.self, forKey: .bilibiliCid)
         inlineLyricFormat = try c.decodeIfPresent(LyricFormat.self, forKey: .inlineLyricFormat)
         inlineLyricContent = try c.decodeIfPresent(String.self, forKey: .inlineLyricContent)
         inlineTranslationLrc = try c.decodeIfPresent(String.self, forKey: .inlineTranslationLrc)
@@ -853,7 +891,22 @@ struct CatalogSearchPlatformBuckets: Codable, Sendable {
     var netease: CatalogSearchBucket?
     var qq: CatalogSearchBucket?
     var kugou: CatalogSearchBucket?
+    var bilibili: CatalogSearchBucket?
     var itunes: CatalogSearchBucket?
+
+    init(
+        netease: CatalogSearchBucket? = nil,
+        qq: CatalogSearchBucket? = nil,
+        kugou: CatalogSearchBucket? = nil,
+        bilibili: CatalogSearchBucket? = nil,
+        itunes: CatalogSearchBucket? = nil
+    ) {
+        self.netease = netease
+        self.qq = qq
+        self.kugou = kugou
+        self.bilibili = bilibili
+        self.itunes = itunes
+    }
 }
 
 struct CatalogSearchResult: Codable, Sendable {
@@ -1043,17 +1096,39 @@ struct KugouAccountInfo: Codable {
     )
 }
 
+struct BilibiliAccountInfo: Codable {
+    var loggedIn: Bool
+    var mid: String
+    var nickname: String
+    var avatarUrl: String
+    var isVip: Bool
+    var vipLabel: String
+    var message: String
+
+    static let empty = BilibiliAccountInfo(
+        loggedIn: false, mid: "", nickname: "", avatarUrl: "",
+        isVip: false, vipLabel: "", message: "未登录哔哩哔哩账号"
+    )
+}
+
 struct AccountsState: Codable {
     var netease: NetEaseAccountInfo
     var qq: QQAccountInfo
     var kugou: KugouAccountInfo
+    var bilibili: BilibiliAccountInfo
 
-    static let empty = AccountsState(netease: .empty, qq: .empty, kugou: .empty)
+    static let empty = AccountsState(netease: .empty, qq: .empty, kugou: .empty, bilibili: .empty)
 
-    init(netease: NetEaseAccountInfo, qq: QQAccountInfo, kugou: KugouAccountInfo = .empty) {
+    init(
+        netease: NetEaseAccountInfo,
+        qq: QQAccountInfo,
+        kugou: KugouAccountInfo = .empty,
+        bilibili: BilibiliAccountInfo = .empty
+    ) {
         self.netease = netease
         self.qq = qq
         self.kugou = kugou
+        self.bilibili = bilibili
     }
 
     init(from decoder: Decoder) throws {
@@ -1061,6 +1136,7 @@ struct AccountsState: Codable {
         netease = (try? c.decode(NetEaseAccountInfo.self, forKey: .netease)) ?? .empty
         qq = (try? c.decode(QQAccountInfo.self, forKey: .qq)) ?? .empty
         kugou = (try? c.decode(KugouAccountInfo.self, forKey: .kugou)) ?? .empty
+        bilibili = (try? c.decode(BilibiliAccountInfo.self, forKey: .bilibili)) ?? .empty
     }
 }
 

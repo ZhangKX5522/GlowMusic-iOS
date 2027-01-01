@@ -126,6 +126,7 @@ struct PlatformLikedHubView: View {
         case .netease: return player.accounts.netease.loggedIn
         case .qq: return player.accounts.qq.loggedIn
         case .kugou: return player.accounts.kugou.loggedIn
+        case .bilibili: return player.accounts.bilibili.loggedIn
         }
     }
 
@@ -134,6 +135,7 @@ struct PlatformLikedHubView: View {
         case .netease: return player.accounts.netease.nickname
         case .qq: return player.accounts.qq.nickname
         case .kugou: return player.accounts.kugou.nickname
+        case .bilibili: return player.accounts.bilibili.nickname
         }
     }
 
@@ -142,6 +144,7 @@ struct PlatformLikedHubView: View {
         case .netease: return Color(hex: "#E60026")
         case .qq: return Color(hex: "#12B76A")
         case .kugou: return Color(hex: "#2589FF")
+        case .bilibili: return Color(hex: "#FB7299")
         }
     }
 }
@@ -272,6 +275,7 @@ struct PlatformPlaylistsHubView: View {
         case .netease: return player.accounts.netease.loggedIn
         case .qq: return player.accounts.qq.loggedIn
         case .kugou: return player.accounts.kugou.loggedIn
+        case .bilibili: return player.accounts.bilibili.loggedIn
         }
     }
 }
@@ -485,6 +489,7 @@ struct IPadPlatformPlaylistHubView: View {
         case .netease: return player.accounts.netease.loggedIn
         case .qq: return player.accounts.qq.loggedIn
         case .kugou: return player.accounts.kugou.loggedIn
+        case .bilibili: return player.accounts.bilibili.loggedIn
         }
     }
 
@@ -493,6 +498,7 @@ struct IPadPlatformPlaylistHubView: View {
         case .netease: return player.accounts.netease.nickname
         case .qq: return player.accounts.qq.nickname
         case .kugou: return player.accounts.kugou.nickname
+        case .bilibili: return player.accounts.bilibili.nickname
         }
     }
 
@@ -501,6 +507,7 @@ struct IPadPlatformPlaylistHubView: View {
         case .netease: return Color(hex: "#E60026")
         case .qq: return Color(hex: "#12B76A")
         case .kugou: return Color(hex: "#2589FF")
+        case .bilibili: return Color(hex: "#FB7299")
         }
     }
 

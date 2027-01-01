@@ -1045,12 +1045,18 @@ actor NativeLyricsService {
                 return nil
             }
         }
+        // 更新访问时间以维护准确的 LRU 缓存顺序
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
         return decoded
     }
 
     private var diskCacheWriteCount: Int = 0
-    private static let maxDiskCacheFiles = 500
-    private static let maxDiskCacheBytes = 25 * 1024 * 1024
+    private var maxDiskCacheBytes: Int64 = MediaCacheLimitOption.loadPersisted().lyricBudgetBytes
+
+    func setDiskCacheLimitBytes(_ maxBytes: Int64) {
+        maxDiskCacheBytes = maxBytes <= 0 ? Int64.max : max(4 * 1024 * 1024, maxBytes)
+        Self.pruneDiskCacheDirectory(cacheDir, maxBytes: maxDiskCacheBytes)
+    }
 
     private func writeCachedResponse(_ resp: AutoLyricsResponse, to url: URL) {
         // F39: 严禁将损坏 XML 或 HTML 报错页写入正缓存，避免污染磁盘缓存
@@ -1062,37 +1068,37 @@ actor NativeLyricsService {
         if let data = try? JSONEncoder().encode(resp) {
             try? data.write(to: url, options: .atomic)
             diskCacheWriteCount += 1
-            if diskCacheWriteCount == 1 || diskCacheWriteCount % 32 == 0 {
+            if diskCacheWriteCount == 1 || diskCacheWriteCount % 24 == 0 {
                 let dir = url.deletingLastPathComponent()
+                let limit = maxDiskCacheBytes
                 Task.detached(priority: .utility) {
-                    Self.pruneDiskCacheDirectory(dir)
+                    Self.pruneDiskCacheDirectory(dir, maxBytes: limit)
                 }
             }
         }
     }
 
-    static func pruneDiskCacheDirectory(_ dir: URL) {
+    static func pruneDiskCacheDirectory(_ dir: URL, maxBytes: Int64 = MediaCacheLimitOption.loadPersisted().lyricBudgetBytes) {
+        guard maxBytes < Int64.max else { return }
         let fm = FileManager.default
         let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]
         guard let urls = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]) else {
             return
         }
-        var items: [(url: URL, mod: Date, size: Int)] = []
-        var totalSize = 0
+        var items: [(url: URL, mod: Date, size: Int64)] = []
+        var totalSize: Int64 = 0
         for u in urls where u.lastPathComponent.hasPrefix("\(cacheVersion)-") && u.pathExtension == "json" {
             guard let vals = try? u.resourceValues(forKeys: keys), vals.isRegularFile == true else { continue }
-            let sz = vals.fileSize ?? 0
+            let sz = Int64(vals.fileSize ?? 0)
             totalSize += sz
             items.append((u, vals.contentModificationDate ?? .distantPast, sz))
         }
-        guard items.count > maxDiskCacheFiles || totalSize > maxDiskCacheBytes else { return }
+        guard totalSize > maxBytes else { return }
         items.sort { $0.mod < $1.mod }
-        var remainingCount = items.count
         var remainingBytes = totalSize
         for entry in items {
-            guard remainingCount > maxDiskCacheFiles || remainingBytes > maxDiskCacheBytes else { break }
+            guard remainingBytes > maxBytes else { break }
             try? fm.removeItem(at: entry.url)
-            remainingCount -= 1
             remainingBytes -= entry.size
         }
     }

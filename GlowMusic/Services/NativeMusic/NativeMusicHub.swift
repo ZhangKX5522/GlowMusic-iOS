@@ -22,6 +22,7 @@ actor NativeMusicHub {
     private let netease: NativeNeteaseService
     private let qq: NativeQqService
     private let kugou: NativeKugouService
+    private let bilibili: NativeBilibiliService
     private let apple: AppleCatalogService
 
     private var inflightArtworkLookups: [String: Task<String?, Never>] = [:]
@@ -32,6 +33,7 @@ actor NativeMusicHub {
         netease: NativeNeteaseService = .shared,
         qq: NativeQqService = .shared,
         kugou: NativeKugouService = .shared,
+        bilibili: NativeBilibiliService = .shared,
         apple: AppleCatalogService = .shared
     ) {
         let cfg = URLSessionConfiguration.default
@@ -42,6 +44,7 @@ actor NativeMusicHub {
         self.netease = netease
         self.qq = qq
         self.kugou = kugou
+        self.bilibili = bilibili
         self.apple = apple
     }
 
@@ -242,6 +245,8 @@ actor NativeMusicHub {
             return await qq.searchCatalogWithStatus(query: query, scope: scope)
         case .kugou:
             return await kugou.searchCatalogWithStatus(query: query, scope: scope)
+        case .bilibili:
+            return await bilibili.searchCatalogWithStatus(query: query, scope: scope)
         case .itunes:
             return await apple.searchCatalogWithStatus(query: query, storefront: storefront, scope: scope)
         case .all:
@@ -281,7 +286,14 @@ actor NativeMusicHub {
             return CatalogSearchResult(
                 backend: "kugou",
                 songs: kg.songs ?? [], playlists: kg.playlists ?? [], albums: [], artists: [],
-                byPlatform: CatalogSearchPlatformBuckets(netease: nil, qq: nil, kugou: kg, itunes: nil)
+                byPlatform: CatalogSearchPlatformBuckets(netease: nil, qq: nil, kugou: kg, bilibili: nil, itunes: nil)
+            )
+        case .bilibili:
+            let bili = await bilibili.searchCatalog(query: q, scope: scope)
+            return CatalogSearchResult(
+                backend: "bilibili",
+                songs: bili.songs ?? [], playlists: bili.playlists ?? [], albums: [], artists: bili.artists ?? [],
+                byPlatform: CatalogSearchPlatformBuckets(netease: nil, qq: nil, kugou: nil, bilibili: bili, itunes: nil)
             )
         case .itunes:
             let it = await searchItunes(query: q, storefront: storefront, scope: scope)
@@ -353,6 +365,9 @@ actor NativeMusicHub {
             }
             return try await apple.fetchAlbumProfile(id: id, titleHint: title, storefront: storefront).toCatalogDetail()
         }
+        if backend == "bilibili" || kind.hasPrefix("bili-") {
+            return try await bilibili.fetchCatalogDetail(kind: kind, id: id, title: title)
+        }
         if backend == "kugou" || kind.hasPrefix("kg-") {
             return try await kugou.fetchDetail(kind: kind, id: id, titleHint: title)
         }
@@ -375,6 +390,8 @@ actor NativeMusicHub {
             return try await qq.fetchArtistProfile(mid: id, nameHint: nameHint)
         case "kugou":
             return try await kugou.fetchArtistProfile(id: id, nameHint: nameHint)
+        case "bilibili":
+            return try await bilibili.fetchArtistProfile(mid: id, nameHint: nameHint)
         case "itunes", "apple_music", "smtc":
             return try await apple.fetchArtistProfile(id: id, nameHint: nameHint, storefront: storefront)
         default:
@@ -425,6 +442,26 @@ actor NativeMusicHub {
             return try await qq.fetchAlbumProfile(mid: id, titleHint: titleHint, artistHint: artistHint)
         case "kugou":
             return try await kugou.fetchAlbumProfile(id: id, titleHint: titleHint, artistHint: artistHint)
+        case "bilibili":
+            let detail = try await bilibili.fetchVideoPartsOrSeasonDetail(bvid: id, titleHint: titleHint)
+            return AlbumProfile(
+                id: detail.id,
+                backend: "bilibili",
+                title: detail.title,
+                artist: detail.subtitle,
+                artistId: detail.tracks.first?.artistId,
+                artworkUrl: detail.artworkUrl,
+                genre: "哔哩哔哩",
+                releaseYear: nil,
+                releaseDate: nil,
+                recordLabel: nil,
+                copyright: nil,
+                editorialNotes: detail.description.isEmpty ? nil : detail.description,
+                isLossless: false,
+                isHiRes: false,
+                trackCount: detail.tracks.count,
+                tracks: detail.tracks
+            )
         case "itunes", "apple_music", "smtc":
             return try await apple.fetchAlbumProfile(id: id, titleHint: titleHint, artistHint: artistHint, storefront: storefront)
         default:
@@ -478,11 +515,37 @@ actor NativeMusicHub {
         neteaseQuality: NetEaseQuality,
         qqQuality: QQQuality,
         kugouQuality: KugouQuality = .flac,
+        bilibiliQuality: BilibiliQuality = .high192k,
         allowFallback: Bool = true,
         skipOriginal: Bool = false,
         enabledBackends: Set<String> = ["netease"]
     ) async -> ResolvedDirectPlayback? {
         if Task.isCancelled { return nil }
+
+        if track.backend == "bilibili" {
+            if !skipOriginal,
+               let direct = await bilibili.resolveStream(bvid: track.rawId, cid: track.bilibiliCid, quality: bilibiliQuality) {
+                return ResolvedDirectPlayback(
+                    url: direct.url,
+                    ext: direct.ext,
+                    mimeType: direct.mimeType,
+                    qualityLabel: direct.qualityLabel,
+                    bitrateKbps: direct.bitrateKbps,
+                    isTrial: direct.isTrial,
+                    headers: direct.headers,
+                    fallbackUsed: false,
+                    fallbackReason: nil,
+                    backupUrls: direct.backupUrls
+                )
+            }
+            if Task.isCancelled { return nil }
+            if allowFallback, enabledBackends.contains("netease"),
+               let cross = await resolveCrossPlatformMatch(track: track, target: "netease", neQuality: neteaseQuality, qqQuality: qqQuality, kgQuality: kugouQuality),
+               !cross.isTrial {
+                return wrap(cross, fallbackUsed: true, reason: "哔哩哔哩流解析失败，已自动切换网易云音源")
+            }
+            return nil
+        }
 
         // 1. 优先尝试原平台直连（暂存首次试听流，跨源救场仅允许已启用音源，避免未开启 QQ/酷狗时产生多余流量与功耗）
         if track.backend == "netease" {

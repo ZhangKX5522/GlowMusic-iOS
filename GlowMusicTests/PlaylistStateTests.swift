@@ -159,4 +159,68 @@ final class PlaylistStateTests: XCTestCase {
         XCTAssertEqual(updated.playbackState.currentTrackKey, t3.canonicalKey)
         XCTAssertEqual(updated.playbackState.positionSec, 125, accuracy: 0.1)
     }
+
+    func testBilibiliSourcePolicyDefaultHiddenAndBackwardsCompatibleDecode() throws {
+        let policy = AudioSourcePolicy.default
+        XCTAssertFalse(policy.enableBilibili)
+        XCTAssertFalse(policy.isBackendEnabled("bilibili"))
+        XCTAssertFalse(policy.isPlatformEnabled(.bilibili))
+
+        // 旧版 JSON 不含 enableBilibili 字段时，必须安全解码为 false
+        let legacyJSON = #"{"enableQQMusic":false,"enableKugou":false,"enableAppleMusicSearch":false,"enableMultiPlatformLyricRacing":true}"#
+        let decoded = try JSONDecoder().decode(AudioSourcePolicy.self, from: Data(legacyJSON.utf8))
+        XCTAssertFalse(decoded.enableBilibili)
+
+        var enabled = policy
+        enabled.enableBilibili = true
+        XCTAssertTrue(enabled.isBackendEnabled("bilibili"))
+        XCTAssertTrue(enabled.isPlatformEnabled(.bilibili))
+        XCTAssertEqual(enabled.enabledCatalogBackends, ["netease", "bilibili"])
+        XCTAssertEqual(enabled.enabledSearchFilters, [.netease, .bilibili])
+        XCTAssertEqual(enabled.enabledSyncPlatforms, [.netease, .bilibili])
+        // 关闭全平台歌词竞速后，允许词源不包含 bilibili（避免无意义请求）
+        enabled.enableMultiPlatformLyricRacing = false
+        XCTAssertEqual(enabled.allowedLyricPlatformProviders, ["netease"])
+    }
+
+    func testBilibiliWbiSigningAndLyricTitleCleaning() {
+        let signed = NativeBilibiliService.signWbiParams(
+            ["bvid": "BV1xx411c7mD", "cid": "123456"],
+            imgKey: "7cd084941338484aae1ad9425b84077c",
+            subKey: "4932caff0ff746eab6f01bf08b70ac45",
+            timestamp: 1700000000
+        )
+        let dict = Dictionary(uniqueKeysWithValues: signed)
+        XCTAssertEqual(dict["wts"], "1700000000")
+        XCTAssertEqual(dict["w_rid"]?.count, 32)
+        XCTAssertTrue(dict["w_rid"]?.allSatisfy { $0.isHexDigit } == true)
+
+        let c1 = NativeBilibiliService.cleanedLyricQuery(
+            title: "【Hi-Res无损】周杰伦 - 晴天 (官方MV)",
+            artist: "音乐搬运君"
+        )
+        XCTAssertEqual(c1.title, "晴天")
+        XCTAssertEqual(c1.artist, "周杰伦")
+
+        let c2 = NativeBilibiliService.cleanedLyricQuery(
+            title: "【4K修复】《青花瓷》Live纯享",
+            artist: "周杰伦"
+        )
+        XCTAssertTrue(c2.title.contains("青花瓷"))
+        XCTAssertFalse(c2.title.contains("4K"))
+    }
+
+    func testMediaCacheLimitBudgetsAndPersistence() {
+        let defaultsSuite = "glowmusic.cachelimit.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: defaultsSuite)!
+        defer { defaults.removePersistentDomain(forName: defaultsSuite) }
+
+        XCTAssertEqual(MediaCacheLimitOption.loadPersisted(from: defaults), .mb512)
+        MediaCacheLimitOption.gb1.save(to: defaults)
+        XCTAssertEqual(MediaCacheLimitOption.loadPersisted(from: defaults), .gb1)
+        XCTAssertGreaterThan(MediaCacheLimitOption.gb1.artworkBudgetBytes, MediaCacheLimitOption.mb256.artworkBudgetBytes)
+        XCTAssertGreaterThanOrEqual(MediaCacheLimitOption.mb100.lyricBudgetBytes, 16 * 1024 * 1024)
+        XCTAssertEqual(MediaCacheLimitOption.unlimited.artworkBudgetBytes, Int64.max)
+        XCTAssertEqual(MediaCacheLimitOption.unlimited.lyricBudgetBytes, Int64.max)
+    }
 }

@@ -265,8 +265,8 @@ extension PlayerStore {
 
             guard !Task.isCancelled else { return }
 
-            // 3b. 网易云 / QQ / 酷狗概念版曲目（或 Apple Music 站内起播失败时自动跨源兜底）
-            if preferBridge && track.backend != "kugou",
+            // 3b. 网易云 / QQ / 酷狗概念版 / 哔哩哔哩曲目（或 Apple Music 站内起播失败时自动跨源兜底）
+            if preferBridge && track.backend != "kugou" && track.backend != "bilibili",
                let resolved = try? await api.resolveTrackStream(track: track, allowFallback: true),
                resolved.ok, let audioPath = resolved.audioUrl, let url = api.resolveAbsoluteURL(audioPath) {
                 guard !Task.isCancelled, sessionId == self.playbackSessionId, currentTrack?.canonicalKey == track.canonicalKey else { return }
@@ -290,12 +290,14 @@ extension PlayerStore {
 
             // 手机纯 Swift 原生直连解析无损/高品 CDN 音频流（自带 Referer/Cookie 与精准 MIME 覆盖，遵循已启用音源策略；播客不做跨平台歌曲匹配）
             let kgQuality = self.kugouQuality
+            let biliQuality = self.bilibiliQuality
             let enabledBackends = self.sourcePolicy.enabledPlaybackBackends
             if let direct = await hub.resolveTrackStream(
                 track: track,
                 neteaseQuality: neQuality,
                 qqQuality: qqQuality,
                 kugouQuality: kgQuality,
+                bilibiliQuality: biliQuality,
                 allowFallback: !track.isPodcastEpisode,
                 enabledBackends: enabledBackends
             ) {
@@ -345,6 +347,8 @@ extension PlayerStore {
                     fallbackBanner = "该曲目在 QQ 音乐受绿钻/版权限制或凭证已过期，可在设置重新扫码刷新"
                 } else if track.backend == "kugou" && accounts.kugou.loggedIn {
                     fallbackBanner = "该曲目在酷狗概念版受 VIP/版权限制，或登录凭证已过期"
+                } else if track.backend == "bilibili" {
+                    fallbackBanner = "未能获取到哔哩哔哩音频流，请检查网络或尝试登录 B 站账号"
                 } else {
                     fallbackBanner = "该曲目受版权/VIP限制，可在设置扫码登录对应平台解锁完整音频"
                 }

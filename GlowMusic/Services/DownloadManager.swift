@@ -604,6 +604,27 @@ final class DownloadManager {
                 outcome = await resolver(track, targetQuality)
             } else if track.backend == "netease" {
                 outcome = await NativeNeteaseService.shared.resolveDownloadableStream(for: track, quality: targetQuality)
+            } else if track.backend == "bilibili" {
+                let rawBiliQ = self.defaults.string(forKey: "glowmusic.localBilibiliQuality.v1") ?? ""
+                let biliQ = BilibiliQuality(rawValue: rawBiliQ) ?? .high192k
+                if let direct = await NativeBilibiliService.shared.resolveStream(
+                    bvid: track.rawId,
+                    cid: track.bilibiliCid,
+                    quality: biliQ
+                ) {
+                    let wrapped = NativeNeteaseService.DirectStream(
+                        url: direct.url,
+                        ext: direct.ext,
+                        qualityLabel: direct.qualityLabel,
+                        bitrateKbps: direct.bitrateKbps,
+                        isTrial: false,
+                        headers: direct.headers,
+                        expectedSizeBytes: direct.expectedSizeBytes
+                    )
+                    outcome = .ready(wrapped)
+                } else {
+                    outcome = .failed(reason: "未能获取到哔哩哔哩音频流直链")
+                }
             } else {
                 // 兼容用户手动开启的其他音源（QQ / 酷狗）单曲下载
                 if let direct = await NativeMusicHub.shared.resolveTrackStream(
@@ -739,12 +760,12 @@ final class DownloadManager {
         let fm = FileManager.default
         let actualSize = ((try? fm.attributesOfItem(atPath: tempFileURL.path))?[.size] as? Int64) ?? 0
         // 再次兜底拦截极小损坏/付费提示文件
-        if actualSize < 4096 || NativeNeteaseService.isSuspiciouslyTinyPaidNotice(
+        if actualSize < 4096 || (records[idx].track.backend == "netease" && NativeNeteaseService.isSuspiciouslyTinyPaidNotice(
             sizeBytes: actualSize,
             durationSec: records[idx].track.durationSec,
             isPodcast: records[idx].isPodcast,
             fee: nil
-        ) {
+        )) {
             try? fm.removeItem(at: tempFileURL)
             records[idx].state = .restricted
             records[idx].errorMessage = "返回音频为受限试听或无效片段，已自动拦截"
@@ -791,8 +812,16 @@ final class DownloadManager {
                     )
                 }
                 if cacheLyrics {
+                    let lyricTrack: TrackItem = {
+                        guard trackSnapshot.backend == "bilibili" else { return trackSnapshot }
+                        var cleaned = trackSnapshot
+                        let pair = NativeBilibiliService.cleanedLyricQuery(title: trackSnapshot.title, artist: trackSnapshot.artist)
+                        cleaned.title = pair.title
+                        cleaned.artist = pair.artist
+                        return cleaned
+                    }()
                     _ = await NativeLyricsService.shared.resolveAutoLyrics(
-                        track: trackSnapshot,
+                        track: lyricTrack,
                         sourcePref: .auto,
                         storefront: .cn,
                         autoBackfillTranslation: true,

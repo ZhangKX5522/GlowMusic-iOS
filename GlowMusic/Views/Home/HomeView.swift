@@ -390,6 +390,7 @@ struct HomeView: View {
         case "netease": return "网易云"
         case "qq": return "QQ 音乐"
         case "kugou": return "酷狗"
+        case "bilibili": return "哔哩哔哩"
         default: return backend
         }
     }
@@ -427,6 +428,14 @@ struct HomeView: View {
                 }
                 Button(player.downloads.isDownloaded(track) ? "已离线下载" : "下载到本地", systemImage: "arrow.down.circle") {
                     player.enqueueBatchDownload([track], sourceGroupTitle: track.podcastShowName ?? track.album)
+                }
+                if track.backend == "bilibili" {
+                    Button("查看分集 / 合集", systemImage: "list.bullet.rectangle") {
+                        player.navigateToAlbum(from: track)
+                    }
+                    Button("查看 UP 主", systemImage: "person.crop.circle") {
+                        player.navigateToArtist(from: track)
+                    }
                 }
                 LocalLibraryAction(track: track)
                 Button(player.isTrackFavorite(track) ? "取消喜欢" : "喜欢", systemImage: "star") {

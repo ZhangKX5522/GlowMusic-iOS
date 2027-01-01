@@ -4,13 +4,63 @@ import ImageIO
 import SwiftUI
 import UIKit
 
+/// 用户可配置的封面与歌词本地缓存上限
+enum MediaCacheLimitOption: Int64, Codable, CaseIterable, Identifiable, Sendable {
+    case mb100 = 104_857_600
+    case mb256 = 268_435_456
+    case mb512 = 536_870_912
+    case gb1   = 1_073_741_824
+    case gb2   = 2_147_483_648
+    case unlimited = 0
+
+    static let userDefaultsKey = "glowmusic.mediaCacheLimitBytes.v1"
+
+    var id: Int64 { rawValue }
+
+    var label: String {
+        switch self {
+        case .mb100: return "100 MB"
+        case .mb256: return "256 MB"
+        case .mb512: return "512 MB"
+        case .gb1: return "1 GB"
+        case .gb2: return "2 GB"
+        case .unlimited: return "无限制"
+        }
+    }
+
+    /// 封面缓存分配预算（总上限的 85%）
+    var artworkBudgetBytes: Int64 {
+        rawValue == 0 ? Int64.max : max(32 * 1024 * 1024, Int64(Double(rawValue) * 0.85))
+    }
+
+    /// 歌词缓存分配预算（总上限的 15%，保底 16 MB）
+    var lyricBudgetBytes: Int64 {
+        rawValue == 0 ? Int64.max : max(16 * 1024 * 1024, Int64(Double(rawValue) * 0.15))
+    }
+
+    static func loadPersisted(from defaults: UserDefaults = .standard) -> MediaCacheLimitOption {
+        guard defaults.object(forKey: userDefaultsKey) != nil else { return .mb512 }
+        let raw = Int64(defaults.integer(forKey: userDefaultsKey))
+        if let exact = MediaCacheLimitOption(rawValue: raw) { return exact }
+        if let num = defaults.object(forKey: userDefaultsKey) as? NSNumber,
+           let matched = MediaCacheLimitOption(rawValue: num.int64Value) {
+            return matched
+        }
+        return .mb512
+    }
+
+    func save(to defaults: UserDefaults = .standard) {
+        defaults.set(NSNumber(value: rawValue), forKey: Self.userDefaultsKey)
+    }
+}
+
 /// 封面下载缓存、内置演示封面生成、以及基于专辑封面的 6 色暗丝绒调色板提取器
-/// (F19: 有界解码字节预算 + 下采样解码 + 同键并发合并 + Web Data URL 按需延迟编码 + 磁盘软限清理)
+/// (F19: 有界解码字节预算 + 下采样解码 + 同键并发合并 + 远程封面永久落盘 LRU 缓存，断网不丢封面)
 actor ArtworkCacheActor {
     static let shared = ArtworkCacheActor()
 
     static let defaultImageCostLimitBytes: Int = 48 * 1024 * 1024 // 48 MiB 解码预算
-    static let defaultDiskSoftLimitBytes: Int64 = 256 * 1024 * 1024 // 256 MiB 磁盘软限
+    static let defaultDiskSoftLimitBytes: Int64 = MediaCacheLimitOption.mb512.artworkBudgetBytes
     private static let maxPaletteEntries = 256
     private static let maxDataUrlEntries = 32
 
@@ -33,9 +83,10 @@ actor ArtworkCacheActor {
     }
 
     private let imageCostLimitBytes: Int
-    private let diskSoftLimitBytes: Int64
+    private var diskSoftLimitBytes: Int64
     private let cacheDirectory: URL
     private var accessTick: UInt64 = 0
+    private var diskWriteCounter: Int = 0
     private var currentImageCostBytes: Int = 0
 
     private var imageCache: [String: CachedImageEntry] = [:]
@@ -48,12 +99,18 @@ actor ArtworkCacheActor {
 
     init(
         imageCostLimitBytes: Int = ArtworkCacheActor.defaultImageCostLimitBytes,
-        diskSoftLimitBytes: Int64 = ArtworkCacheActor.defaultDiskSoftLimitBytes,
+        diskSoftLimitBytes: Int64? = nil,
         cacheDirectory: URL = ArtworkCacheActor.artworkCacheDirectory
     ) {
         self.imageCostLimitBytes = max(1024 * 1024, imageCostLimitBytes)
-        self.diskSoftLimitBytes = max(4 * 1024 * 1024, diskSoftLimitBytes)
+        let persistedLimit = MediaCacheLimitOption.loadPersisted().artworkBudgetBytes
+        self.diskSoftLimitBytes = diskSoftLimitBytes ?? persistedLimit
         self.cacheDirectory = cacheDirectory
+        try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+        var dirURL = cacheDirectory
+        var res = URLResourceValues()
+        res.isExcludedFromBackup = true
+        try? dirURL.setResourceValues(res)
         self.memoryWarningObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.didReceiveMemoryWarningNotification,
             object: nil,
@@ -326,12 +383,41 @@ actor ArtworkCacheActor {
             return (nil, nil, .defaultDarkVelvet)
         }
 
-        // 1) 按最终 URL 共享原图下载，避免 900px 大图与 320px 取色并发发起两份重复网络请求
+        // 1) 优先读取本地持久化远程封面磁盘缓存（断网/重开秒出封面，零重复流量消耗）
         let rawKey = url.absoluteString
+        let remoteDiskFile = Self.remoteDiskFileURL(for: rawKey, in: cacheDirectory)
+        if FileManager.default.fileExists(atPath: remoteDiskFile.path),
+           let diskData = try? Data(contentsOf: remoteDiskFile),
+           !diskData.isEmpty,
+           let decoded = Self.decodeDownsampledImageWithMeta(data: diskData, maxPixelSize: maxPixelSize) {
+            try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: remoteDiskFile.path)
+            storeImage(decoded.image, for: trimmed, isFullSourceResolution: decoded.isFullSource)
+            let resolvedPal: AlbumPalette
+            if includePalette {
+                if let existingPal = cachedPalette(for: trimmed) {
+                    resolvedPal = existingPal
+                } else {
+                    let extracted = await Task.detached(priority: .utility) {
+                        Self.extractPalette(from: decoded.image)
+                    }.value
+                    storePalette(extracted, for: trimmed)
+                    resolvedPal = extracted
+                }
+            } else {
+                resolvedPal = cachedPalette(for: trimmed) ?? .defaultDarkVelvet
+            }
+            let bestImg = cachedImage(for: trimmed) ?? decoded.image
+            let dataUrl = cachedOrEncodedDataUrl(for: bestImg, key: trimmed, includeDataUrl: includeDataUrl)
+            return (bestImg, dataUrl, resolvedPal)
+        }
+
+        // 2) 未命中本地磁盘时按最终 URL 共享原图下载，避免 900px 大图与 320px 取色并发发起两份重复网络请求
         let dataTask: Task<Data?, Never>
         if let existingData = inflightDataDownloads[rawKey] {
             dataTask = existingData
         } else {
+            let diskTarget = remoteDiskFile
+            let dirURL = cacheDirectory
             let task = Task.detached(priority: .userInitiated) { () -> Data? in
                 do {
                     var req = URLRequest(url: url, timeoutInterval: 10)
@@ -341,11 +427,19 @@ actor ArtworkCacheActor {
                         req.setValue("https://y.qq.com/", forHTTPHeaderField: "Referer")
                     } else if host.contains("126.net") || host.contains("163.com") {
                         req.setValue("https://music.163.com/", forHTTPHeaderField: "Referer")
+                    } else if host.contains("hdslb.com") || host.contains("bilibili.com") {
+                        req.setValue("https://www.bilibili.com/", forHTTPHeaderField: "Referer")
                     }
                     let (data, resp) = try await URLSession.shared.data(for: req)
                     guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode), !data.isEmpty else {
                         return nil
                     }
+                    try? FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+                    var fileTarget = diskTarget
+                    try? data.write(to: fileTarget, options: .atomic)
+                    var rv = URLResourceValues()
+                    rv.isExcludedFromBackup = true
+                    try? fileTarget.setResourceValues(rv)
                     return data
                 } catch {
                     return nil
@@ -398,7 +492,95 @@ actor ArtworkCacheActor {
         }
         let bestImg = cachedImage(for: trimmed) ?? img
         let dataUrl = cachedOrEncodedDataUrl(for: bestImg, key: trimmed, includeDataUrl: includeDataUrl)
+        diskWriteCounter += 1
+        if diskWriteCounter == 1 || diskWriteCounter % 24 == 0 {
+            _ = pruneDiskCacheIfNeeded(preservingArtworkURLs: [])
+        }
         return (bestImg, dataUrl, resolvedPal)
+    }
+
+    nonisolated static func remoteDiskFileURL(for rawURLString: String, in directory: URL = artworkCacheDirectory) -> URL {
+        let hash = SHA256.hash(data: Data(rawURLString.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+        return directory.appendingPathComponent("remote-\(hash).img")
+    }
+
+    func hasRemoteDiskCache(for urlString: String) -> Bool {
+        let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://"),
+              let url = URL(string: trimmed) else { return false }
+        return FileManager.default.fileExists(atPath: Self.remoteDiskFileURL(for: url.absoluteString, in: cacheDirectory).path)
+    }
+
+    func diskCacheStatistics() -> (imageCount: Int, totalBytes: Int64) {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(
+            at: cacheDirectory,
+            includingPropertiesForKeys: [.fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return (0, 0)
+        }
+        var count = 0
+        var bytes: Int64 = 0
+        for file in items {
+            let name = file.lastPathComponent
+            guard name.hasPrefix("remote-") || name.hasPrefix("art-") else { continue }
+            count += 1
+            if let sz = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
+                bytes += Int64(sz)
+            }
+        }
+        return (count, bytes)
+    }
+
+    func setDiskCacheLimitBytes(_ maxBytes: Int64, preservingArtworkURLs referencedUrls: [String] = []) {
+        diskSoftLimitBytes = maxBytes <= 0 ? Int64.max : max(4 * 1024 * 1024, maxBytes)
+        _ = pruneDiskCacheIfNeeded(preservingArtworkURLs: referencedUrls)
+    }
+
+    /// 清理所有远程封面磁盘与内存缓存（保留本地导入音频的 `art-*` 永久封面）
+    func clearRemoteDiskCache() {
+        let fm = FileManager.default
+        if let items = try? fm.contentsOfDirectory(at: cacheDirectory, includingPropertiesForKeys: nil) {
+            for file in items where file.lastPathComponent.hasPrefix("remote-") {
+                try? fm.removeItem(at: file)
+            }
+        }
+        imageCache.removeAll()
+        dataUrlCache.removeAll()
+        currentImageCostBytes = 0
+    }
+
+    /// 低优先级静默预热播放列表与资料库中尚未落盘的远程封面（已命中磁盘直接跳过，并发上限 2）
+    func prefetchMissingArtworks(urls: [String], bridgeBaseURL: String) async {
+        var unique: [String] = []
+        var seen = Set<String>()
+        for raw in urls {
+            let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard t.hasPrefix("http://") || t.hasPrefix("https://"),
+                  seen.insert(t).inserted,
+                  !hasRemoteDiskCache(for: t) else { continue }
+            unique.append(t)
+        }
+        guard !unique.isEmpty else { return }
+        let cap = Array(unique.prefix(48))
+        for i in stride(from: 0, to: cap.count, by: 2) {
+            if Task.isCancelled { break }
+            let slice = Array(cap[i..<min(i + 2, cap.count)])
+            await withTaskGroup(of: Void.self) { group in
+                for u in slice {
+                    group.addTask {
+                        _ = await self.loadArtwork(
+                            urlString: u,
+                            bridgeBaseURL: bridgeBaseURL,
+                            includeDataUrl: false,
+                            maxPixelSize: 320,
+                            includePalette: false
+                        )
+                    }
+                }
+            }
+        }
     }
 
     nonisolated static func downsampleImageIfNeeded(_ image: UIImage, maxPixelSize: Int = 640) -> UIImage {
@@ -440,9 +622,10 @@ actor ArtworkCacheActor {
         return (dataUrl, pal, fileUrl)
     }
 
-    /// 清理超出磁盘软限的旧本地封面，并始终保护仍在资料库（收藏/最近播放）中被引用的文件 (F19)
+    /// 清理超出磁盘软限的旧本地/远程封面，按 LRU 淘汰并优先保护资料库与播放列表中被引用的封面 (F19)
     @discardableResult
     func pruneDiskCacheIfNeeded(preservingArtworkURLs referencedUrls: [String]) -> Int {
+        guard diskSoftLimitBytes < Int64.max else { return 0 }
         let fm = FileManager.default
         guard let items = try? fm.contentsOfDirectory(
             at: cacheDirectory,
@@ -453,8 +636,12 @@ actor ArtworkCacheActor {
         }
         var preservedNames = Set<String>()
         for raw in referencedUrls {
-            if let url = Self.resolveLocalArtworkURL(for: raw, in: cacheDirectory) {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let url = Self.resolveLocalArtworkURL(for: trimmed, in: cacheDirectory) {
                 preservedNames.insert(url.lastPathComponent)
+            } else if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://"),
+                      let parsed = URL(string: trimmed) {
+                preservedNames.insert(Self.remoteDiskFileURL(for: parsed.absoluteString, in: cacheDirectory).lastPathComponent)
             }
         }
         struct DiskEntry {
@@ -462,28 +649,46 @@ actor ArtworkCacheActor {
             let name: String
             let size: Int64
             let modDate: Date
+            let isRemote: Bool
         }
         var entries: [DiskEntry] = []
         var totalBytes: Int64 = 0
-        for file in items where file.lastPathComponent.hasPrefix("art-") {
+        for file in items {
+            let name = file.lastPathComponent
+            let isRemote = name.hasPrefix("remote-")
+            let isLocalArt = name.hasPrefix("art-")
+            guard isRemote || isLocalArt else { continue }
             let values = try? file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
             let sz = Int64(values?.fileSize ?? 0)
             totalBytes += sz
             entries.append(DiskEntry(
                 url: file,
-                name: file.lastPathComponent,
+                name: name,
                 size: sz,
-                modDate: values?.contentModificationDate ?? .distantPast
+                modDate: values?.contentModificationDate ?? .distantPast,
+                isRemote: isRemote
             ))
         }
         guard totalBytes > diskSoftLimitBytes else { return 0 }
         var removed = 0
-        for entry in entries.sorted(by: { $0.modDate < $1.modDate }) {
+        // 第一轮：按最久未访问顺序优先淘汰未被引用的远程/本地封面
+        let sorted = entries.sorted { $0.modDate < $1.modDate }
+        for entry in sorted {
             if totalBytes <= diskSoftLimitBytes { break }
             if preservedNames.contains(entry.name) { continue }
             if (try? fm.removeItem(at: entry.url)) != nil {
                 totalBytes = max(0, totalBytes - entry.size)
                 removed += 1
+            }
+        }
+        // 第二轮：若仍超上限，仅对远程缓存继续按 LRU 淘汰（永不误删本地导入音频的永久 `art-*` 封面）
+        if totalBytes > diskSoftLimitBytes {
+            for entry in sorted where entry.isRemote && preservedNames.contains(entry.name) {
+                if totalBytes <= diskSoftLimitBytes { break }
+                if (try? fm.removeItem(at: entry.url)) != nil {
+                    totalBytes = max(0, totalBytes - entry.size)
+                    removed += 1
+                }
             }
         }
         return removed

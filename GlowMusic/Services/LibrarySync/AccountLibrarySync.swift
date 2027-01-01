@@ -63,6 +63,7 @@ enum SyncPlatform: String, CaseIterable, Identifiable, Codable, Sendable {
     case netease
     case qq
     case kugou
+    case bilibili
 
     var id: String { rawValue }
 
@@ -71,6 +72,7 @@ enum SyncPlatform: String, CaseIterable, Identifiable, Codable, Sendable {
         case .netease: return "网易云音乐"
         case .qq: return "QQ 音乐"
         case .kugou: return "酷狗概念版"
+        case .bilibili: return "哔哩哔哩"
         }
     }
 
@@ -79,6 +81,7 @@ enum SyncPlatform: String, CaseIterable, Identifiable, Codable, Sendable {
         case .netease: return "网易云"
         case .qq: return "QQ 音乐"
         case .kugou: return "酷狗"
+        case .bilibili: return "B站"
         }
     }
 
@@ -87,6 +90,7 @@ enum SyncPlatform: String, CaseIterable, Identifiable, Codable, Sendable {
         case .netease: return "网易云 · 我喜欢"
         case .qq: return "QQ 音乐 · 我喜欢"
         case .kugou: return "酷狗 · 我喜欢"
+        case .bilibili: return "哔哩哔哩 · 默认收藏夹"
         }
     }
 
@@ -95,6 +99,7 @@ enum SyncPlatform: String, CaseIterable, Identifiable, Codable, Sendable {
         case .netease: return "heart.circle.fill"
         case .qq: return "music.note.list"
         case .kugou: return "headphones.circle.fill"
+        case .bilibili: return "play.tv.fill"
         }
     }
 }
@@ -162,7 +167,7 @@ actor LibraryMirrorPersistenceActor {
     private var pendingWrites: [String: (platform: SyncPlatform, snapshot: PlatformLibrarySnapshot)] = [:]
     private var debounceTasks: [String: Task<Void, Never>] = [:]
     private var newest: [String: (generation: UInt64, version: UInt64)] = [:]
-    private var minValidGeneration: [SyncPlatform: UInt64] = [.netease: 0, .qq: 0, .kugou: 0]
+    private var minValidGeneration: [SyncPlatform: UInt64] = [.netease: 0, .qq: 0, .kugou: 0, .bilibili: 0]
     private(set) var lastWriteError: String?
     private(set) var writeCount: Int = 0
 
@@ -289,10 +294,10 @@ final class LibraryMirrorStore {
         var mutationSeq: UInt64
     }
 
-    private var generations: [SyncPlatform: UInt64] = [.netease: 0, .qq: 0, .kugou: 0]
-    private var refreshSeqCounter: [SyncPlatform: UInt64] = [.netease: 0, .qq: 0, .kugou: 0]
-    private var lastCommittedRefreshSeq: [SyncPlatform: UInt64] = [.netease: 0, .qq: 0, .kugou: 0]
-    private var mutationSeqCounter: [SyncPlatform: UInt64] = [.netease: 0, .qq: 0, .kugou: 0]
+    private var generations: [SyncPlatform: UInt64] = [.netease: 0, .qq: 0, .kugou: 0, .bilibili: 0]
+    private var refreshSeqCounter: [SyncPlatform: UInt64] = [.netease: 0, .qq: 0, .kugou: 0, .bilibili: 0]
+    private var lastCommittedRefreshSeq: [SyncPlatform: UInt64] = [.netease: 0, .qq: 0, .kugou: 0, .bilibili: 0]
+    private var mutationSeqCounter: [SyncPlatform: UInt64] = [.netease: 0, .qq: 0, .kugou: 0, .bilibili: 0]
     private var inFlightRefreshes: [SyncPlatform: (scope: AccountScope, seq: UInt64, task: Task<Void, Never>)] = [:]
     // 以主线程提交顺序串联操作。flush 必须等到尚未进入 actor 的请求也已入队。
     @ObservationIgnored private var persistenceTail: Task<Void, Never>?
@@ -320,6 +325,7 @@ final class LibraryMirrorStore {
             .netease: LiveNeteaseLibraryProvider(),
             .qq: LiveQqLibraryProvider(),
             .kugou: LiveKugouLibraryProvider(),
+            .bilibili: LiveBilibiliLibraryProvider(),
         ]
         let baseDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
@@ -671,6 +677,7 @@ final class FavoriteCoordinator {
         .netease: true,
         .qq: true,
         .kugou: true,
+        .bilibili: false,
     ]
 
     private(set) var pendingKeys: Set<String> = []
@@ -712,6 +719,7 @@ final class FavoriteCoordinator {
             .netease: LiveNeteaseFavoriteProvider(mirrorStore: mirrorStore),
             .qq: LiveQqFavoriteProvider(mirrorStore: mirrorStore),
             .kugou: LiveKugouFavoriteProvider(mirrorStore: mirrorStore),
+            .bilibili: LiveBilibiliFavoriteProvider(),
         ]
         for p in SyncPlatform.allCases {
             let k = Self.syncPrefKeyPrefix + p.rawValue
@@ -1145,5 +1153,45 @@ private struct LiveKugouFavoriteProvider: FavoriteSyncProvider {
             }
         }
         return res.ok ? .confirmed : .accepted
+    }
+}
+
+private struct LiveBilibiliLibraryProvider: AccountLibraryProvider {
+    func fetchSnapshot(for scope: AccountScope) async throws -> PlatformLibrarySnapshot {
+        let payload = try await NativeBilibiliService.shared.fetchAccountFavoritesSnapshot(mid: scope.accountKey)
+        var likedKeys = Set<String>()
+        likedKeys.reserveCapacity(payload.likedTracks.count)
+        for t in payload.likedTracks {
+            likedKeys.insert(t.resolvedOrigin.strictKey)
+        }
+        return PlatformLibrarySnapshot(
+            provider: SyncPlatform.bilibili.rawValue,
+            accountKey: scope.accountKey,
+            generation: scope.generation,
+            snapshotVersion: 1,
+            likedContainerId: payload.defaultFolderId,
+            likedDirId: nil,
+            likedTracks: payload.likedTracks,
+            createdPlaylists: payload.created,
+            collectedPlaylists: payload.collected,
+            likedSongKeys: likedKeys,
+            kugouFileIdByHash: [:],
+            coverage: .partial,
+            lastSyncedAt: Date().timeIntervalSince1970
+        )
+    }
+}
+
+private struct LiveBilibiliFavoriteProvider: FavoriteSyncProvider {
+    func capabilities(in scope: AccountScope) async -> LibraryCapabilities {
+        .none
+    }
+
+    func status(of origin: TrackOrigin, in scope: AccountScope) async throws -> RemoteFavoriteState {
+        .unknown
+    }
+
+    func setFavorite(_ desired: Bool, track: TrackItem, origin: TrackOrigin, in scope: AccountScope) async throws -> FavoriteWriteReceipt {
+        .accepted
     }
 }

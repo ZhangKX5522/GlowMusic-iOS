@@ -56,13 +56,14 @@ struct SearchView: View {
     @State private var detailWidth: CGFloat = 760
 
     private enum BrowsePlatformFilter: String, CaseIterable, Identifiable {
-        case netease, qq, kugou
+        case netease, qq, kugou, bilibili
         var id: String { rawValue }
         var label: String {
             switch self {
             case .netease: return "网易云"
             case .qq: return "QQ 音乐"
             case .kugou: return "酷狗"
+            case .bilibili: return "哔哩哔哩"
             }
         }
     }
@@ -124,6 +125,12 @@ struct SearchView: View {
             CatalogCard(id: "8888", kind: "kg-toplist", backend: "kugou", title: "酷狗 TOP500", subtitle: "酷狗官方 · 每日更新", badge: "酷狗榜", artworkUrl: ""),
             CatalogCard(id: "6666", kind: "kg-toplist", backend: "kugou", title: "酷狗 飙升榜", subtitle: "酷狗官方 · 实时蹿升", badge: "酷狗榜", artworkUrl: ""),
             CatalogCard(id: "31308", kind: "kg-toplist", backend: "kugou", title: "酷狗 内地榜", subtitle: "酷狗官方 · 华语热歌", badge: "酷狗榜", artworkUrl: ""),
+            CatalogCard(id: "music-comprehensive", kind: "bili-chart", backend: "bilibili", title: "B 站音乐综合榜", subtitle: "哔哩哔哩官方 · 热度综合", badge: "哔哩哔哩", artworkUrl: ""),
+            CatalogCard(id: "new-music", kind: "bili-chart", backend: "bilibili", title: "B 站新歌热推", subtitle: "哔哩哔哩官方 · 新曲速递", badge: "哔哩哔哩", artworkUrl: ""),
+            CatalogCard(id: "music-rank", kind: "bili-chart", backend: "bilibili", title: "音乐区全站热榜", subtitle: "哔哩哔哩 · 音乐分区 TOP", badge: "哔哩哔哩", artworkUrl: ""),
+            CatalogCard(id: "music-region", kind: "bili-chart", backend: "bilibili", title: "音乐区近期热门", subtitle: "哔哩哔哩 · 三日精选", badge: "哔哩哔哩", artworkUrl: ""),
+            CatalogCard(id: "popular", kind: "bili-chart", backend: "bilibili", title: "全站热门影音", subtitle: "哔哩哔哩 · 实时热播", badge: "哔哩哔哩", artworkUrl: ""),
+            CatalogCard(id: "kichiku-rank", kind: "bili-chart", backend: "bilibili", title: "鬼畜区热门榜", subtitle: "哔哩哔哩 · 创意混音", badge: "哔哩哔哩", artworkUrl: ""),
         ]
         return defaults.filter { enabled.contains($0.backend) }
     }
@@ -521,6 +528,7 @@ struct SearchView: View {
         case "netease": return "网易云歌单"
         case "qq": return "QQ 歌单"
         case "kugou": return "酷狗歌单"
+        case "bilibili": return "B站榜单"
         default: return card.badge ?? ""
         }
     }
@@ -887,6 +895,7 @@ struct SearchView: View {
         case .netease: return res.byPlatform?.netease?.songs ?? res.songs.filter { $0.backend == "netease" }
         case .qq: return res.byPlatform?.qq?.songs ?? res.songs.filter { $0.backend == "qq" }
         case .kugou: return res.byPlatform?.kugou?.songs ?? res.songs.filter { $0.backend == "kugou" }
+        case .bilibili: return res.byPlatform?.bilibili?.songs ?? res.songs.filter { $0.backend == "bilibili" }
         case .itunes: return res.byPlatform?.itunes?.songs ?? res.songs.filter { $0.backend == "itunes" }
         }
     }
@@ -898,6 +907,7 @@ struct SearchView: View {
         case .netease: return res.byPlatform?.netease?.artists ?? res.artists.filter { $0.backend == "netease" }
         case .qq: return res.byPlatform?.qq?.artists ?? res.artists.filter { $0.backend == "qq" }
         case .kugou: return res.byPlatform?.kugou?.artists ?? res.artists.filter { $0.backend == "kugou" }
+        case .bilibili: return res.byPlatform?.bilibili?.artists ?? res.artists.filter { $0.backend == "bilibili" }
         case .itunes: return res.byPlatform?.itunes?.artists ?? res.artists.filter { $0.backend == "itunes" }
         }
     }
@@ -958,7 +968,7 @@ struct SearchView: View {
                         .font(.body.weight(.medium))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text("艺人")
+                    Text(card.backend == "bilibili" ? (card.subtitle.isEmpty ? "UP 主" : "UP 主 · \(card.subtitle)") : "艺人")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -1088,6 +1098,12 @@ struct SearchView: View {
                                     }
                                     return host
                                 }
+                                if track.backend == "bilibili" {
+                                    if track.durationSec > 0 {
+                                        return "UP · \(track.artist) · \(formatTimeCode(track.durationSec))"
+                                    }
+                                    return "UP · \(track.artist)"
+                                }
                                 return "歌曲 · \(track.artist)"
                             }()
                             Text(subtitleText)
@@ -1096,10 +1112,16 @@ struct SearchView: View {
                                 .lineLimit(1)
                             Text(track.backendBadge)
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(track.backend == "bilibili" ? Color(hex: "#FB7299") : .secondary)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 1.5)
-                                .background(Capsule().fill(Color.secondary.opacity(0.12)))
+                                .background(
+                                    Capsule().fill(
+                                        track.backend == "bilibili"
+                                            ? Color(hex: "#FB7299").opacity(0.14)
+                                            : Color.secondary.opacity(0.12)
+                                    )
+                                )
                         }
                     }
                     Spacer()
@@ -1127,9 +1149,15 @@ struct SearchView: View {
                 Button {
                     player.navigateToArtist(from: track)
                 } label: {
-                    Label("前往艺人", systemImage: "music.mic")
+                    Label(track.backend == "bilibili" ? "查看 UP 主" : "前往艺人", systemImage: track.backend == "bilibili" ? "person.crop.circle" : "music.mic")
                 }
-                if !track.album.isEmpty {
+                if track.backend == "bilibili" {
+                    Button {
+                        player.navigateToAlbum(from: track)
+                    } label: {
+                        Label("查看分集 / 合集", systemImage: "list.bullet.rectangle")
+                    }
+                } else if !track.album.isEmpty {
                     Button {
                         player.navigateToAlbum(from: track)
                     } label: {
@@ -1186,11 +1214,12 @@ struct SearchView: View {
             artists: [],
             byPlatform: CatalogSearchPlatformBuckets(netease: nil, qq: nil, kugou: nil, itunes: nil)
         )
-        var buckets = current.byPlatform ?? CatalogSearchPlatformBuckets(netease: nil, qq: nil, kugou: nil, itunes: nil)
+        var buckets = current.byPlatform ?? CatalogSearchPlatformBuckets()
         switch update.platform {
         case .netease: buckets.netease = update.bucket
         case .qq: buckets.qq = update.bucket
         case .kugou: buckets.kugou = update.bucket
+        case .bilibili: buckets.bilibili = update.bucket
         case .itunes: buckets.itunes = update.bucket
         case .all: break
         }

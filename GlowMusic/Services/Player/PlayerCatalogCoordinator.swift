@@ -156,8 +156,29 @@ extension PlayerStore {
     }
 
     func navigateToAlbum(from track: TrackItem) {
-        let albumTitle = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
         let backend = Self.normalizedCatalogBackend(track.backend)
+        if backend == "bilibili" {
+            let bvid = track.rawId.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !bvid.isEmpty else { return }
+            let card = CatalogCard(
+                id: bvid,
+                kind: "bili-multipart",
+                backend: "bilibili",
+                title: track.title,
+                subtitle: track.artist,
+                badge: "哔哩哔哩",
+                artworkUrl: track.artworkUrl
+            )
+            let target = CatalogRouteTarget.catalog(card)
+            if isPlayerExpanded {
+                deferredRouteAfterDismiss = target
+                isPlayerExpanded = false
+            } else {
+                pendingRouteTarget = target
+            }
+            return
+        }
+        let albumTitle = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
         let validAlbumId = Self.normalizedCatalogEntityID(track.albumId ?? track.kugouAlbumId ?? "", backend: backend) ?? ""
         guard !albumTitle.isEmpty || !validAlbumId.isEmpty else { return }
         let target = CatalogRouteTarget.album(
@@ -359,6 +380,8 @@ extension PlayerStore {
             shelves = qqShelves
         case "kugou":
             shelves = await NativeKugouService.shared.fetchHome()
+        case "bilibili":
+            shelves = await NativeBilibiliService.shared.fetchHome()
         default:
             var neShelves: [CatalogShelf] = []
             if bridgeOnline {
@@ -510,7 +533,7 @@ extension PlayerStore {
         storefront: StorefrontCode,
         scope: SearchEntityScope = .all
     ) async throws -> CatalogSearchResult {
-        if backend == .kugou || backend == .itunes {
+        if backend == .kugou || backend == .itunes || backend == .bilibili {
             return await musicHub.searchCatalog(backend: backend, query: query, storefront: storefront, scope: scope)
         }
         if bridgeOnline {
@@ -590,7 +613,7 @@ extension PlayerStore {
             fetched = try await NativeMusicHub.shared.fetchCatalogDetail(
                 backend: backend, kind: kind, id: id, title: title, storefront: bridgeSettings.storefront
             )
-        } else if backend == "kugou" || kind.hasPrefix("kg-") {
+        } else if backend == "kugou" || kind.hasPrefix("kg-") || backend == "bilibili" || kind.hasPrefix("bili-") {
             fetched = try await NativeMusicHub.shared.fetchCatalogDetail(
                 backend: backend, kind: kind, id: id, title: title, storefront: bridgeSettings.storefront
             )
@@ -745,6 +768,52 @@ extension PlayerStore {
         let revision = beginAccountChange(.kugou)
         defer { finishAccountChange(.kugou, revision: revision) }
         await NativeKugouService.shared.clearSession()
+    }
+
+    func startBilibiliQR() async throws -> QRStartResponse {
+        let revision = accountRevision[.bilibili]
+        qrKeys[.bilibili] = nil
+        let start = await NativeBilibiliService.shared.startQRLogin()
+        guard !Task.isCancelled, revision == accountRevision[.bilibili] else { throw CancellationError() }
+        qrKeys[.bilibili] = start.key
+        return start
+    }
+
+    func pollBilibiliQR(key: String) async throws -> QRPollResponse {
+        guard qrKeys[.bilibili] == key else { throw CancellationError() }
+        let (result, credential) = try await NativeBilibiliService.shared.pollQRLogin(key: key)
+        guard !Task.isCancelled, qrKeys[.bilibili] == key else { throw CancellationError() }
+        if let credential {
+            _ = await saveBilibiliCookie(credential)
+        }
+        return result
+    }
+
+    func saveBilibiliCookie(_ cookie: String) async -> BilibiliAccountInfo {
+        let revision = beginAccountChange(.bilibili)
+        defer { finishAccountChange(.bilibili, revision: revision) }
+        let saved = await NativeBilibiliService.shared.saveCookie(cookie)
+        guard accountRevision[.bilibili] == revision else { return .empty }
+        guard !saved.isEmpty else {
+            let empty = BilibiliAccountInfo(
+                loggedIn: false, mid: "", nickname: "", avatarUrl: "",
+                isVip: false, vipLabel: "", message: "请输入有效的 SESSDATA Cookie"
+            )
+            accounts.bilibili = empty
+            syncAccountScopesAndRefreshMirrors(triggerRefresh: false)
+            return empty
+        }
+        let info = await NativeBilibiliService.shared.verifyAccount()
+        guard accountRevision[.bilibili] == revision else { return .empty }
+        accounts.bilibili = info
+        syncAccountScopesAndRefreshMirrors(triggerRefresh: info.loggedIn)
+        return info
+    }
+
+    func logoutBilibili() async {
+        let revision = beginAccountChange(.bilibili)
+        defer { finishAccountChange(.bilibili, revision: revision) }
+        await NativeBilibiliService.shared.clearCookie()
     }
 
 

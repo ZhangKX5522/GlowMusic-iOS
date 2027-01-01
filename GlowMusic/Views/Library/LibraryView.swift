@@ -369,6 +369,7 @@ struct LibraryView: View {
         case .netease: return player.accounts.netease.loggedIn
         case .qq: return player.accounts.qq.loggedIn
         case .kugou: return player.accounts.kugou.loggedIn
+        case .bilibili: return player.accounts.bilibili.loggedIn
         }
     }
 

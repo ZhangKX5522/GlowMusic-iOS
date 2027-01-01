@@ -7,17 +7,42 @@ import Foundation
 struct AudioSourcePolicy: Codable, Equatable, Sendable {
     var enableQQMusic: Bool = false
     var enableKugou: Bool = false
+    var enableBilibili: Bool = false
     var enableAppleMusicSearch: Bool = false
     /// 是否保留全平台逐字歌词竞速（默认开启；关闭后仅使用本地/TTML + 已启用音源）
     var enableMultiPlatformLyricRacing: Bool = true
 
     static let `default` = AudioSourcePolicy()
 
-    /// 当前在资料库 / 侧边栏 / 账号同步中生效的国内平台列表（顺序固定：网易云优先）
+    init(
+        enableQQMusic: Bool = false,
+        enableKugou: Bool = false,
+        enableBilibili: Bool = false,
+        enableAppleMusicSearch: Bool = false,
+        enableMultiPlatformLyricRacing: Bool = true
+    ) {
+        self.enableQQMusic = enableQQMusic
+        self.enableKugou = enableKugou
+        self.enableBilibili = enableBilibili
+        self.enableAppleMusicSearch = enableAppleMusicSearch
+        self.enableMultiPlatformLyricRacing = enableMultiPlatformLyricRacing
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enableQQMusic = try c.decodeIfPresent(Bool.self, forKey: .enableQQMusic) ?? false
+        enableKugou = try c.decodeIfPresent(Bool.self, forKey: .enableKugou) ?? false
+        enableBilibili = try c.decodeIfPresent(Bool.self, forKey: .enableBilibili) ?? false
+        enableAppleMusicSearch = try c.decodeIfPresent(Bool.self, forKey: .enableAppleMusicSearch) ?? false
+        enableMultiPlatformLyricRacing = try c.decodeIfPresent(Bool.self, forKey: .enableMultiPlatformLyricRacing) ?? true
+    }
+
+    /// 当前在资料库 / 侧边栏 / 账号同步中生效的平台列表（顺序固定：网易云优先）
     var enabledSyncPlatforms: [SyncPlatform] {
         var list: [SyncPlatform] = [.netease]
         if enableQQMusic { list.append(.qq) }
         if enableKugou { list.append(.kugou) }
+        if enableBilibili { list.append(.bilibili) }
         return list
     }
 
@@ -26,6 +51,7 @@ struct AudioSourcePolicy: Codable, Equatable, Sendable {
         var list: [String] = ["netease"]
         if enableQQMusic { list.append("qq") }
         if enableKugou { list.append("kugou") }
+        if enableBilibili { list.append("bilibili") }
         return list
     }
 
@@ -34,6 +60,7 @@ struct AudioSourcePolicy: Codable, Equatable, Sendable {
         var list: [SearchSourceFilter] = [.netease]
         if enableQQMusic { list.append(.qq) }
         if enableKugou { list.append(.kugou) }
+        if enableBilibili { list.append(.bilibili) }
         if enableAppleMusicSearch { list.append(.itunes) }
         return list
     }
@@ -43,6 +70,7 @@ struct AudioSourcePolicy: Codable, Equatable, Sendable {
         var set: Set<String> = ["netease"]
         if enableQQMusic { set.insert("qq") }
         if enableKugou { set.insert("kugou") }
+        if enableBilibili { set.insert("bilibili") }
         if enableAppleMusicSearch { set.insert("itunes") }
         return set
     }
@@ -52,11 +80,11 @@ struct AudioSourcePolicy: Codable, Equatable, Sendable {
         if enableMultiPlatformLyricRacing {
             return ["qq", "kugou", "netease"]
         }
-        return enabledCatalogBackends
+        return enabledCatalogBackends.filter { $0 != "bilibili" }
     }
 
     var hasAnySecondaryAudioSource: Bool {
-        enableQQMusic || enableKugou || enableAppleMusicSearch
+        enableQQMusic || enableKugou || enableBilibili || enableAppleMusicSearch
     }
 
     func isBackendEnabled(_ backend: String) -> Bool {
@@ -67,6 +95,8 @@ struct AudioSourcePolicy: Codable, Equatable, Sendable {
             return enableQQMusic
         case "kugou":
             return enableKugou
+        case "bilibili":
+            return enableBilibili
         case "itunes", "apple_music", "smtc":
             return enableAppleMusicSearch
         default:
@@ -79,6 +109,7 @@ struct AudioSourcePolicy: Codable, Equatable, Sendable {
         case .netease: return true
         case .qq: return enableQQMusic
         case .kugou: return enableKugou
+        case .bilibili: return enableBilibili
         }
     }
 }

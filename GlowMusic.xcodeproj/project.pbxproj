@@ -27,6 +27,7 @@
 		AE2D2DB160BC5A96B83213F7 /* NativeNeteaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68A292300D874EF6973CCA1B /* NativeNeteaseService.swift */; };
 		BE9E61EC858C0EFB24594F2E /* NativeQqService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 043C4E16461FFA123AA5662B /* NativeQqService.swift */; };
 		C1A92F4B7E384D10A5B6C821 /* NativeKugouService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B83E5C8F495E21B6C7D932 /* NativeKugouService.swift */; };
+		EE550001FF660001AA770002 /* NativeBilibiliService.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE550001FF660001AA770001 /* NativeBilibiliService.swift */; };
 		0EAAB89AAD5AB54FFAE00397 /* LyricStageWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F32CCCC8DBD87E2858FB1C09 /* LyricStageWebView.swift */; };
 		E0B0ECD9BC879F04429C78FB /* MetalLyricModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54CF4F08D9BCAFEC3D23934E /* MetalLyricModels.swift */; };
 		7290D11B058D0E1628D8D01A /* MetalLyricParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4899DF1467860E678285C71 /* MetalLyricParser.swift */; };
@@ -72,6 +73,7 @@
 		57812BA95994D35D210E347A /* NativeNeteaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68A292300D874EF6973CCA1B /* NativeNeteaseService.swift */; };
 		96681572A7A347859AAC7A9F /* NativeQqService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 043C4E16461FFA123AA5662B /* NativeQqService.swift */; };
 		E836A920A8C00AC7FF3C0A64 /* NativeKugouService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B83E5C8F495E21B6C7D932 /* NativeKugouService.swift */; };
+		EE550001FF660001AA770003 /* NativeBilibiliService.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE550001FF660001AA770001 /* NativeBilibiliService.swift */; };
 		A209306FC6678C7494ECE3B7 /* LyricStageWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F32CCCC8DBD87E2858FB1C09 /* LyricStageWebView.swift */; };
 		5CFA9FBF7062863847AE645A /* MetalLyricModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54CF4F08D9BCAFEC3D23934E /* MetalLyricModels.swift */; };
 		9E96424FE5C64B36F7888249 /* MetalLyricParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4899DF1467860E678285C71 /* MetalLyricParser.swift */; };
@@ -165,6 +167,7 @@
 		68A292300D874EF6973CCA1B /* NativeNeteaseService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Services/NativeMusic/NativeNeteaseService.swift"; sourceTree = "<group>"; };
 		043C4E16461FFA123AA5662B /* NativeQqService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Services/NativeMusic/NativeQqService.swift"; sourceTree = "<group>"; };
 		D2B83E5C8F495E21B6C7D932 /* NativeKugouService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Services/NativeMusic/NativeKugouService.swift"; sourceTree = "<group>"; };
+		EE550001FF660001AA770001 /* NativeBilibiliService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Services/NativeMusic/NativeBilibiliService.swift"; sourceTree = "<group>"; };
 		F32CCCC8DBD87E2858FB1C09 /* LyricStageWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Stage/LyricStageWebView.swift"; sourceTree = "<group>"; };
 		54CF4F08D9BCAFEC3D23934E /* MetalLyricModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Stage/Metal/MetalLyricModels.swift"; sourceTree = "<group>"; };
 		B4899DF1467860E678285C71 /* MetalLyricParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlowMusic/Stage/Metal/MetalLyricParser.swift"; sourceTree = "<group>"; };
@@ -399,6 +402,7 @@
 				BB220001CC330001DD440109 /* NativeNeteaseService+Podcast.swift */,
 				043C4E16461FFA123AA5662B /* NativeQqService.swift */,
 				D2B83E5C8F495E21B6C7D932 /* NativeKugouService.swift */,
+				EE550001FF660001AA770001 /* NativeBilibiliService.swift */,
 				AA110001BB220001CC330101 /* AppleCatalogService.swift */,
 				AA110001BB220001CC330102 /* AccountLibrarySync.swift */,
 			);
@@ -700,6 +704,7 @@
 				BB220001CC330001DD440013 /* NativeNeteaseService+Podcast.swift in Sources */,
 				BE9E61EC858C0EFB24594F2E /* NativeQqService.swift in Sources */,
 				C1A92F4B7E384D10A5B6C821 /* NativeKugouService.swift in Sources */,
+				EE550001FF660001AA770002 /* NativeBilibiliService.swift in Sources */,
 				AA110001BB220001CC330001 /* AppleCatalogService.swift in Sources */,
 				AA110001BB220001CC330003 /* AccountLibrarySync.swift in Sources */,
 				F4A23F842CB4471297EBCB09 /* StagePerformance.swift in Sources */,
@@ -775,6 +780,7 @@
 				BB220001CC330001DD440014 /* NativeNeteaseService+Podcast.swift in Sources */,
 				96681572A7A347859AAC7A9F /* NativeQqService.swift in Sources */,
 				E836A920A8C00AC7FF3C0A64 /* NativeKugouService.swift in Sources */,
+				EE550001FF660001AA770003 /* NativeBilibiliService.swift in Sources */,
 				AA110001BB220001CC330002 /* AppleCatalogService.swift in Sources */,
 				AA110001BB220001CC330004 /* AccountLibrarySync.swift in Sources */,
 				8DD6A58B6B5448B28F2D0968 /* StagePerformance.swift in Sources */,
@@ -862,7 +868,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 43;
+				CURRENT_PROJECT_VERSION = 44;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GlowMusic/Info.plist;
@@ -871,7 +877,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 4.2.0;
+				MARKETING_VERSION = 4.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(GLOW_APP_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -886,7 +892,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 43;
+				CURRENT_PROJECT_VERSION = 44;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GlowMusic/Info.plist;
@@ -895,7 +901,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 4.2.0;
+				MARKETING_VERSION = 4.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(GLOW_APP_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -933,7 +939,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 43;
+				CURRENT_PROJECT_VERSION = 44;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GlowMusicWidgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -942,7 +948,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 4.2.0;
+				MARKETING_VERSION = 4.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(GLOW_APP_BUNDLE_ID).widgets";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -957,7 +963,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 43;
+				CURRENT_PROJECT_VERSION = 44;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GlowMusicWidgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -966,7 +972,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 4.2.0;
+				MARKETING_VERSION = 4.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(GLOW_APP_BUNDLE_ID).widgets";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

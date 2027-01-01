@@ -23,6 +23,14 @@ extension PlayerStore {
         let sf = bridgeSettings.storefront
         let backfill = bridgeSettings.autoBackfillTranslation
         let lyricProviders = sourcePolicy.allowedLyricPlatformProviders
+        let queryTrack: TrackItem = {
+            guard track.backend == "bilibili" else { return track }
+            var cleaned = track
+            let pair = NativeBilibiliService.cleanedLyricQuery(title: track.title, artist: track.artist)
+            cleaned.title = pair.title
+            cleaned.artist = pair.artist
+            return cleaned
+        }()
 
         activeLyricTask = Task {
             var resolved: AutoLyricsResponse?
@@ -30,7 +38,7 @@ extension PlayerStore {
 
             if useNativeDirectly {
                 resolved = await NativeLyricsService.shared.resolveAutoLyrics(
-                    track: track,
+                    track: queryTrack,
                     sourcePref: pref,
                     storefront: sf,
                     autoBackfillTranslation: backfill,
@@ -41,7 +49,7 @@ extension PlayerStore {
             } else {
                 do {
                     let bridgeRes = try await api.fetchAutoLyrics(
-                        track: track,
+                        track: queryTrack,
                         sourcePref: pref,
                         storefront: sf,
                         autoBackfillTranslation: backfill,
@@ -64,7 +72,7 @@ extension PlayerStore {
                 if shouldFallbackNative, !Task.isCancelled {
                     lyricStatusText = "原生直连匹配歌词中..."
                     let nativeRes = await NativeLyricsService.shared.resolveAutoLyrics(
-                        track: track,
+                        track: queryTrack,
                         sourcePref: pref,
                         storefront: sf,
                         autoBackfillTranslation: backfill,
@@ -100,7 +108,7 @@ extension PlayerStore {
                 if backfill && NativeLyricsService.shouldAttemptTranslationBackfill(for: res, autoBackfill: backfill) {
                     if let updated = await NativeLyricsService.shared.backfillTranslationIfNeeded(
                         response: res,
-                        track: track,
+                        track: queryTrack,
                         sourcePref: pref,
                         storefront: sf,
                         autoBackfillTranslation: backfill
@@ -379,6 +387,7 @@ extension PlayerStore {
         defaults.set(bridgeSettings.neteaseQuality.rawValue, forKey: localNeQualityKey)
         defaults.set(bridgeSettings.qqQuality.rawValue, forKey: localQqQualityKey)
         defaults.set(kugouQuality.rawValue, forKey: localKugouQualityKey)
+        defaults.set(bilibiliQuality.rawValue, forKey: localBilibiliQualityKey)
     }
 
     /// 获取指定歌曲生效的逐字词源偏好：有单曲覆盖用单曲，否则自动回归全局默认（默认 `.auto` 自动最优）
