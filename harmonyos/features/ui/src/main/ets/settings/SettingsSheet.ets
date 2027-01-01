@@ -963,9 +963,12 @@ export struct SettingsSheet {
                 this.subPage = SettingsSubPage.BRIDGE;
               })
               Divider().color(LumiaTokens.DIVIDER).margin({ left: 16 })
-              this.navRow('资料库 JSON 备份', `${this.store.library.favorites.length} 收藏`, () => {
-                const jsonLen = this.store.library.exportBackupJson().length;
-                this.store.showTransientBanner(`已就绪兼容 iOS 备份（${formatBytesCompact(jsonLen)}）`);
+              this.navRow('导出资料库备份', `${this.store.library.favorites.length} 收藏`, () => {
+                void this.store.exportLibraryBackupWithPicker();
+              })
+              Divider().color(LumiaTokens.DIVIDER).margin({ left: 16 })
+              this.navRow('导入资料库备份', '合并恢复', () => {
+                void this.store.importLibraryBackupWithPicker();
               })
             }
             .width('calc(100% - 32vp)')

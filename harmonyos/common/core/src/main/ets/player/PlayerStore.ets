@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
-import { fileIo } from '@kit.CoreFileKit';
+import { util } from '@kit.ArkTS';
+import { fileIo, picker } from '@kit.CoreFileKit';
 import { AudioEngine, AudioPlaybackState } from '../audio/AudioEngine';
 import { AVSessionCoordinator } from '../audio/AVSessionCoordinator';
 import { BackgroundRunningCoordinator } from '../audio/BackgroundRunningCoordinator';
@@ -38,6 +39,8 @@ import { AutoLyricsResponse, LyricLine } from '../lyrics/LyricModels';
 import { LyricParser } from '../lyrics/LyricParser';
 import { NativeLyricsService } from '../lyrics/NativeLyricsService';
 import { DownloadManager } from '../download/DownloadManager';
+import { LocalAudioStore, LocalImportReport } from '../local/LocalAudioStore';
+import { WiFiTransferServer } from '../local/WiFiTransferServer';
 import { ArtworkCacheManager } from '../media/ArtworkCacheManager';
 import { BilibiliService } from '../music/BilibiliService';
 import { BridgeAPIClient } from '../music/BridgeAPIClient';
@@ -197,6 +200,8 @@ export class PlayerStore {
   readonly lyricsService: NativeLyricsService;
   readonly artworkCache: ArtworkCacheManager;
   readonly downloads: DownloadManager;
+  readonly localAudio: LocalAudioStore;
+  readonly wifiServer: WiFiTransferServer;
   readonly mirrorStore: LibraryMirrorStore;
   readonly favoriteCoordinator: FavoriteCoordinator;
 
@@ -206,6 +211,7 @@ export class PlayerStore {
   @Trace isQueueSheetOpen: boolean = false;
   @Trace isSettingsSheetOpen: boolean = false;
   @Trace isDetailSheetOpen: boolean = false;
+  @Trace isWiFiTransferOpen: boolean = false;
 
   // 当前播放态
   @Trace currentTrack: TrackItem | undefined = undefined;
@@ -295,6 +301,7 @@ export class PlayerStore {
   @Trace isAppForeground: boolean = true;
 
   private readonly settingsWriter: AtomicJsonFileWriter;
+  private abilityContext?: common.UIAbilityContext;
   private keepScreenOnHandler?: (keepOn: boolean) => void;
   private lastScreenKeepOn: boolean = false;
   private lastPlaylistProgressPersistAt: number = 0;
@@ -339,6 +346,19 @@ export class PlayerStore {
     this.downloads.onDownloadCompleted = () => {
       this.refreshCacheUsage();
     };
+    this.localAudio = new LocalAudioStore(storageDir, this.artworkCache, storageAdapter);
+    this.wifiServer = new WiFiTransferServer(
+      storageDir,
+      this.localAudio,
+      this.playlists,
+      this.bgRunning,
+      (playlistId: string) => {
+        this.syncQueueIfActivePlaylistChanged(playlistId);
+      },
+      (msg: string) => {
+        this.showTransientBanner(msg);
+      }
+    );
     this.artworkCache.setProtectedUrlsProvider(() => this.collectProtectedArtworkUrls());
     this.mirrorStore = new LibraryMirrorStore(storageDir, undefined, storageAdapter);
     this.favoriteCoordinator = new FavoriteCoordinator(this.library, this.mirrorStore);
@@ -371,6 +391,7 @@ export class PlayerStore {
   }
 
   attachAbilityContext(context: common.UIAbilityContext): void {
+    this.abilityContext = context;
     this.bgRunning.attachContext(context);
     this.downloads.attachContext(context);
     void this.avSession.initialize(context, {
@@ -1646,7 +1667,160 @@ export class PlayerStore {
         urls.add(this.downloads.records[d].track.artworkUrl);
       }
     }
+    for (let l = 0; l < this.localAudio.tracks.length; l++) {
+      if (this.localAudio.tracks[l].artworkUrl.length > 0) {
+        urls.add(this.localAudio.tracks[l].artworkUrl);
+      }
+    }
     return urls;
+  }
+
+  setWiFiTransferOpen(open: boolean): void {
+    this.isWiFiTransferOpen = open;
+    this.updateKeepScreenOnState();
+  }
+
+  async importAudioFromSystemPicker(mode: 'audio' | 'documents' | 'folder' = 'documents'): Promise<LocalImportReport | undefined> {
+    if (this.abilityContext === undefined) {
+      this.showTransientBanner('未获取应用上下文，请重试');
+      return undefined;
+    }
+    try {
+      let uris: string[] = [];
+      if (mode === 'audio') {
+        const audioPicker = new picker.AudioViewPicker(this.abilityContext);
+        const opts = new picker.AudioSelectOptions();
+        opts.maxSelectNumber = 200;
+        uris = await audioPicker.select(opts);
+      } else {
+        const docPicker = new picker.DocumentViewPicker(this.abilityContext);
+        const opts = new picker.DocumentSelectOptions();
+        opts.maxSelectNumber = 200;
+        opts.selectMode = mode === 'folder' ? picker.DocumentSelectMode.FOLDER : picker.DocumentSelectMode.FILE;
+        if (mode !== 'folder') {
+          opts.fileSuffixFilters = ['音频文件|.mp3,.flac,.m4a,.wav,.aac,.ogg,.opus,.aiff,.aif,.alac,.mp4'];
+        }
+        uris = await docPicker.select(opts);
+      }
+      if (uris.length === 0) { return undefined; }
+      const report = await this.localAudio.importSources(uris);
+      this.showTransientBanner(report.summaryText);
+      this.refreshCacheUsage();
+      return report;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '已取消文件选取';
+      this.showTransientBanner(msg);
+      return undefined;
+    }
+  }
+
+  async importAndPlayExternalUri(uri: string): Promise<void> {
+    const trimmed = uri.trim();
+    if (trimmed.length === 0) { return; }
+    const report = await this.localAudio.importSources([trimmed]);
+    if (report.resolvedTracks.length > 0) {
+      const first = report.resolvedTracks[0];
+      this.playTrack(first, {
+        queue: this.localAudio.tracks.length > 0 ? this.localAudio.tracks : [first],
+        index: Math.max(0, this.localAudio.tracks.findIndex((t: TrackItem) => t.canonicalKey === first.canonicalKey)),
+        openFullPlayer: true,
+        autoPlay: true
+      });
+      this.showTransientBanner(report.importedTracks.length > 0 ? `已导入并播放「${first.title}」` : `正在播放「${first.title}」`);
+      return;
+    }
+    // 若外部只读 URI 无法拷贝，降级为直接播放临时引用
+    const cleanPath = trimmed.startsWith('file://') ? trimmed.substring(7) : trimmed;
+    const segments = cleanPath.split('/');
+    const fileName = segments.length > 0 ? segments[segments.length - 1] : '本地音频';
+    const dotIdx = fileName.lastIndexOf('.');
+    const title = dotIdx > 0 ? fileName.substring(0, dotIdx) : fileName;
+    const fallbackTrack = new TrackItem({
+      id: `local:open:${Date.now()}`,
+      rawId: cleanPath,
+      backend: 'local',
+      title,
+      artist: '本地音频',
+      album: '',
+      durationSec: 0,
+      artworkUrl: '',
+      localFileRelativePath: cleanPath
+    });
+    this.playTrack(fallbackTrack, {
+      queue: [fallbackTrack],
+      index: 0,
+      openFullPlayer: true,
+      autoPlay: true
+    });
+  }
+
+  async exportLibraryBackupWithPicker(): Promise<boolean> {
+    if (this.abilityContext === undefined) {
+      this.showTransientBanner('未获取应用上下文');
+      return false;
+    }
+    try {
+      const docPicker = new picker.DocumentViewPicker(this.abilityContext);
+      const opts = new picker.DocumentSaveOptions();
+      opts.newFileNames = ['lumia-library-backup.json'];
+      const uris = await docPicker.save(opts);
+      if (uris.length === 0) { return false; }
+      const json = this.library.exportBackupJson();
+      const encoder = new util.TextEncoder();
+      const encoded = encoder.encodeInto(json);
+      const copy = new Uint8Array(encoded.byteLength);
+      copy.set(encoded);
+      const f = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
+      try {
+        fileIo.writeSync(f.fd, copy.buffer);
+        fileIo.fsyncSync(f.fd);
+      } finally {
+        fileIo.closeSync(f);
+      }
+      this.showTransientBanner(`已导出资料库备份（${this.library.favorites.length} 首收藏）`);
+      return true;
+    } catch {
+      this.showTransientBanner('导出备份已取消');
+      return false;
+    }
+  }
+
+  async importLibraryBackupWithPicker(): Promise<boolean> {
+    if (this.abilityContext === undefined) {
+      this.showTransientBanner('未获取应用上下文');
+      return false;
+    }
+    try {
+      const docPicker = new picker.DocumentViewPicker(this.abilityContext);
+      const opts = new picker.DocumentSelectOptions();
+      opts.maxSelectNumber = 1;
+      opts.selectMode = picker.DocumentSelectMode.FILE;
+      opts.fileSuffixFilters = ['JSON 备份|.json'];
+      const uris = await docPicker.select(opts);
+      if (uris.length === 0) { return false; }
+      const f = fileIo.openSync(uris[0], fileIo.OpenMode.READ_ONLY);
+      let rawText = '';
+      try {
+        const st = fileIo.statSync(f.fd);
+        const cap = Math.min(Math.max(1, st.size), 20 * 1024 * 1024);
+        const buf = new ArrayBuffer(cap);
+        const n = fileIo.readSync(f.fd, buf);
+        const decoder = util.TextDecoder.create('utf-8', { ignoreBOM: true });
+        rawText = decoder.decodeToString(new Uint8Array(buf, 0, Math.max(0, n)));
+      } finally {
+        fileIo.closeSync(f);
+      }
+      const res = this.library.importBackupJson(rawText, false);
+      if (res.ok) {
+        this.showTransientBanner(`已合并 ${res.addedFavorites} 首收藏与 ${res.addedRecent} 条记录`);
+        return true;
+      }
+      this.showTransientBanner(res.errorMessage ?? '备份文件格式无效');
+      return false;
+    } catch {
+      this.showTransientBanner('导入备份已取消');
+      return false;
+    }
   }
 
   private async precacheOwnedArtworks(): Promise<void> {
@@ -1667,7 +1841,7 @@ export class PlayerStore {
 
   private async extractAndApplyDynamicPalette(track: TrackItem, sessionId: number): Promise<void> {
     const url = track.artworkUrl.trim();
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+    if (!url.startsWith('http://') && !url.startsWith('https://') && !url.startsWith('file://')) {
       return;
     }
     const palette = await this.artworkCache.extractPalette(url);
@@ -1734,6 +1908,8 @@ export class PlayerStore {
     this.playlists.flushPendingWrites();
     this.library.flushPendingWrites();
     this.downloads.flushPendingWrites();
+    this.localAudio.flushPendingWrites();
+    await this.wifiServer.stop();
     await this.audio.release();
     await this.avSession.destroy();
     await this.bgRunning.stopRunningNow();
@@ -1807,9 +1983,7 @@ export class PlayerStore {
   private updateKeepScreenOnState(): void {
     const shouldKeepOn =
       this.isAppForeground &&
-      this.isPlayerExpanded &&
-      this.playerLayout === PlayerLayout.LYRICS &&
-      this.isPlaying;
+      (this.isWiFiTransferOpen || (this.isPlayerExpanded && this.playerLayout === PlayerLayout.LYRICS && this.isPlaying));
     if (shouldKeepOn === this.lastScreenKeepOn) { return; }
     this.lastScreenKeepOn = shouldKeepOn;
     if (this.keepScreenOnHandler !== undefined) {
@@ -1818,6 +1992,8 @@ export class PlayerStore {
   }
 
   private resolveLocalAudioPath(track: TrackItem): string | undefined {
+    const fromLocalStore = this.localAudio.filePathForTrack(track);
+    if (fromLocalStore !== undefined) { return fromLocalStore; }
     const rel = track.localFileRelativePath;
     if (rel !== undefined && rel.trim().length > 0) {
       const full = rel.startsWith('/') ? rel : `${this.storageDir}/${rel}`;

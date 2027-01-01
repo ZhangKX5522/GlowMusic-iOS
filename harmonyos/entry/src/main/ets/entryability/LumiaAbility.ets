@@ -1,7 +1,7 @@
 import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
-import { PlayerStore, TrackItem, TrackMediaKind } from 'lumia_core';
+import { PlayerStore } from 'lumia_core';
 import { LumiaRuntime } from '../state/AppShellState';
 
 const DOMAIN = 0x0000;
@@ -102,29 +102,6 @@ export default class LumiaAbility extends UIAbility {
     if (uri === undefined || uri.trim().length === 0) {
       return;
     }
-    const cleanPath = uri.startsWith('file://') ? uri.substring(7) : uri;
-    const segments = cleanPath.split('/');
-    const fileName = segments.length > 0 ? segments[segments.length - 1] : '本地音频';
-    const dotIdx = fileName.lastIndexOf('.');
-    const title = dotIdx > 0 ? fileName.substring(0, dotIdx) : fileName;
-
-    const localTrack = new TrackItem({
-      id: `local:open:${Date.now()}`,
-      rawId: cleanPath,
-      backend: 'local',
-      title,
-      artist: '本地音频',
-      album: '',
-      durationSec: 0,
-      artworkUrl: '',
-      mediaKind: TrackMediaKind.LOCAL_AUDIO,
-      localFileRelativePath: cleanPath
-    });
-    LumiaRuntime.getStore().playTrack(localTrack, {
-      queue: [localTrack],
-      index: 0,
-      openFullPlayer: true,
-      autoPlay: true
-    });
+    void LumiaRuntime.getStore().importAndPlayExternalUri(uri);
   }
 }

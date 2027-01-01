@@ -16,6 +16,7 @@ import {
 } from '../theme/GlassComponents';
 import { LumiaSymbols } from '../theme/SymbolMap';
 import { DownloadsManagerView } from './DownloadsManagerView';
+import { LocalLibraryView } from './LocalLibraryView';
 
 enum LibrarySubPage {
   ROOT = 'root',
@@ -60,6 +61,13 @@ export struct LibraryView {
 
   private activeMirrorSnapshot(): PlatformLibrarySnapshot | undefined {
     return this.store.mirrorStore.snapshot(this.activePlatform);
+  }
+
+  private localBadgeText(): string {
+    const _rev = this.store.localAudio.revision;
+    if (_rev < 0) { return ''; }
+    const n = this.store.localAudio.tracks.length;
+    return n > 0 ? `${n}` : '';
   }
 
   private downloadsBadgeText(): string {
@@ -247,46 +255,13 @@ export struct LibraryView {
       .height('100%')
       .backgroundColor(LumiaTokens.PAGE_BG)
     } else if (this.subPage === LibrarySubPage.LOCAL) {
-      Column() {
-        this.subPageHeader('本地音乐', '')
-        Column({ space: 12 }) {
-          SymbolGlyph(LumiaSymbols.FOLDER_FILL)
-            .fontSize(42)
-            .fontColor([LumiaTokens.ACCENT])
-          Text('本地音乐库')
-            .fontSize(18)
-            .fontWeight(600)
-            .fontColor(LumiaTokens.TEXT_PRIMARY)
-          Text('支持系统音频导入与局域网 Wi-Fi 传歌（Phase 7 接入）')
-            .fontSize(13)
-            .fontColor(LumiaTokens.TEXT_SECONDARY)
-            .textAlign(TextAlign.Center)
-            .padding({ left: 32, right: 32 })
-
-          GlassCapsuleActionButton({
-            label: '试听验收曲',
-            symbol: LumiaSymbols.PLAY_FILL,
-            primary: true,
-            onTap: () => {
-              const demos = this.store.builtInDemoTracks;
-              if (demos.length > 0) {
-                this.store.playTrack(demos[0], {
-                  queue: demos,
-                  index: 0,
-                  openFullPlayer: true,
-                  autoPlay: true
-                });
-              }
-            }
-          })
+      LocalLibraryView({
+        store: this.store,
+        topSafeVp: this.topSafeVp,
+        onBack: () => {
+          this.subPage = LibrarySubPage.ROOT;
         }
-        .width('100%')
-        .layoutWeight(1)
-        .justifyContent(FlexAlign.Center)
-      }
-      .width('100%')
-      .height('100%')
-      .backgroundColor(LumiaTokens.PAGE_BG)
+      })
     } else if (this.subPage === LibrarySubPage.DOWNLOADS) {
       DownloadsManagerView({
         store: this.store,
@@ -500,7 +475,7 @@ export struct LibraryView {
           .padding({ left: 16, right: 16, top: Math.max(14, this.topSafeVp + 8) })
 
           Column() {
-            this.entryRow(LumiaSymbols.FOLDER_FILL, '本地音乐', '', () => {
+            this.entryRow(LumiaSymbols.FOLDER_FILL, '本地音乐', this.localBadgeText(), () => {
               this.subPage = LibrarySubPage.LOCAL;
             })
             Divider().color(LumiaTokens.DIVIDER).margin({ left: 56 })

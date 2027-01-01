@@ -407,3 +407,31 @@ export {
   DownloadTransferCallbacks,
   DownloadTransferRequest
 } from './src/main/ets/download/DownloadManager';
+
+// Phase 6: Local Audio Library Core & Zero-Dependency LAN Wi-Fi Transfer Server
+export {
+  ALL_LOCAL_TRACK_SORT_ORDERS,
+  extractBaseFileName,
+  extractFileExtension,
+  getLocalTrackSortOrderLabel,
+  HarmonyLocalAudioIoAdapter,
+  InMemoryLocalAudioIoAdapter,
+  LocalAudioIoAdapter,
+  LocalAudioMetadata,
+  LocalAudioStore,
+  LocalImportReport,
+  LocalTrackSortOrder,
+  parseFallbackFilenameMeta,
+  SUPPORTED_LOCAL_AUDIO_EXTS
+} from './src/main/ets/local/LocalAudioStore';
+
+export {
+  buildRawHttpResponseBytes,
+  HttpResponsePayload,
+  ParsedHttpRequestHead,
+  WiFiFinalizeResponse,
+  WiFiHttpConnectionHooks,
+  WiFiHttpRequestStream,
+  WiFiTransferEvent,
+  WiFiTransferServer
+} from './src/main/ets/local/WiFiTransferServer';

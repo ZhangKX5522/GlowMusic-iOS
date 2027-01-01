@@ -19,6 +19,8 @@ export { NativeLyricStageView } from './src/main/ets/stage/NativeLyricStageView'
 
 export { LibraryView } from './src/main/ets/library/LibraryView';
 export { DownloadsManagerView } from './src/main/ets/library/DownloadsManagerView';
+export { LocalLibraryView } from './src/main/ets/library/LocalLibraryView';
+export { WiFiTransferSheet } from './src/main/ets/library/WiFiTransferSheet';
 export { PlaylistsView } from './src/main/ets/playlists/PlaylistsView';
 export { PlaylistDetailView } from './src/main/ets/playlists/PlaylistDetailView';
 export { DiscoverView } from './src/main/ets/discover/DiscoverView';

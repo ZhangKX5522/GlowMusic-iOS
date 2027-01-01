@@ -309,10 +309,36 @@ export class ArtworkCacheManager {
   }
 
   /**
-   * 加载远程封面字节（优先读持久化磁盘缓存并刷新 LRU 时间戳；未命中则合并并发拉取并原子落盘）。
+   * 登记本地音频内嵌封面字节到持久化缓存目录，返回可直接用于 `Image()` 与 NDK 纹理上传的 `file://` URI。
+   */
+  registerLocalArtworkBytes(key: string, bytes: Uint8Array): string | undefined {
+    if (!ArtworkCacheManager.looksLikeImageBytes(bytes)) {
+      return undefined;
+    }
+    const digest = sha256Hex(key.trim().length > 0 ? key : `${Date.now()}`).substring(0, 32);
+    const diskPath = `${this.artworkDir}/local-${digest}.img`;
+    if (this.adapter.writeBytesAtomic(diskPath, bytes)) {
+      const fileUri = `file://${diskPath}`;
+      this.knownCachedPaths.set(fileUri, diskPath);
+      this.cacheRevision += 1;
+      return fileUri;
+    }
+    return undefined;
+  }
+
+  /**
+   * 加载远程或本地 `file://` 封面字节（优先读持久化磁盘缓存并刷新 LRU 时间戳；未命中则合并并发拉取并原子落盘）。
    */
   async loadOrFetchBytes(rawUrl: string): Promise<Uint8Array | undefined> {
     const norm = ArtworkCacheManager.normalizeUrl(rawUrl);
+    if (norm.startsWith('file://') || norm.startsWith('/')) {
+      const localPath = norm.startsWith('file://') ? norm.substring(7) : norm;
+      const existing = this.adapter.readBytes(localPath);
+      if (existing !== undefined && ArtworkCacheManager.looksLikeImageBytes(existing)) {
+        return existing;
+      }
+      return undefined;
+    }
     if (!norm.startsWith('http://') && !norm.startsWith('https://')) {
       return undefined;
     }
