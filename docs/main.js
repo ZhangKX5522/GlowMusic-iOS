@@ -278,4 +278,46 @@
   });
 
   setActiveChapter(activeChapter);
+
+  /* ========================================================================
+     7. Widescreen & Desktop Showcase Switcher (macOS / iPad)
+     ======================================================================== */
+  const wideTabs = Array.from(document.querySelectorAll('#widescreenShowcase .widescreen-tab'));
+  const wideImgs = Array.from(document.querySelectorAll('#widescreenShowcase .wide-slide-img'));
+  const wideStage = document.getElementById('widescreenStage');
+  const wideCaption = document.getElementById('widescreenCaption');
+
+  const WIDE_META = [
+    {
+      device: 'macbook',
+      caption: 'macOS 沉浸逐字舞台 · 桌面专属五档字号可调，触控板双指自然滚词'
+    },
+    {
+      device: 'macbook',
+      caption: 'macOS 深色桌面 · 液态玻璃侧边栏、悬浮播控胶囊与 Finder 整文件夹拖入'
+    },
+    {
+      device: 'ipad',
+      caption: '宽屏双栏播放页 · iPad 与折叠屏展开态自动适配'
+    }
+  ];
+
+  const setActiveWide = (idx) => {
+    const safeIdx = Math.max(0, Math.min(WIDE_META.length - 1, idx));
+    const meta = WIDE_META[safeIdx];
+    wideTabs.forEach((tab, i) => {
+      const on = i === safeIdx;
+      tab.classList.toggle('active', on);
+      tab.setAttribute('aria-selected', String(on));
+    });
+    wideImgs.forEach((img, i) => {
+      img.classList.toggle('active', i === safeIdx);
+    });
+    if (wideStage) wideStage.setAttribute('data-device', meta.device);
+    if (wideCaption) wideCaption.textContent = meta.caption;
+  };
+
+  wideTabs.forEach((tab, idx) => {
+    tab.addEventListener('click', () => setActiveWide(idx));
+  });
 })();

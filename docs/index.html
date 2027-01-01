@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lumia — 一个软件，收拢你所有的音乐</title>
-  <meta name="description" content="Lumia 是面向 iOS 与 HarmonyOS 打造的纯原生音乐与播客播放器：一个软件聚合网易云、QQ 音乐、酷狗、哔哩哔哩、Apple Music 与本地无损，原有会员权益照常适用，零广告、零推送、零信息收集，配备 120Hz 原生逐字歌词舞台。">
+  <meta name="description" content="Lumia 是面向 iOS、HarmonyOS 与 macOS 打造的纯原生音乐与播客播放器：一个软件聚合网易云、QQ 音乐、酷狗、哔哩哔哩、Apple Music 与本地无损，原有会员权益照常适用，零广告、零推送、零信息收集，配备 120Hz 原生逐字歌词舞台。">
   <meta property="og:title" content="Lumia — 一个软件，收拢你所有的音乐">
-  <meta property="og:description" content="网易云 · QQ 音乐 · 酷狗 · 哔哩哔哩 · Apple Music 一站聚合，会员权益依然适用。零广告、零推送、零追踪，双端纯原生。">
+  <meta property="og:description" content="网易云 · QQ 音乐 · 酷狗 · 哔哩哔哩 · Apple Music 一站聚合，会员权益依然适用。零广告、零推送、零追踪，三端纯原生。">
   <meta property="og:type" content="website">
   <link rel="icon" type="image/png" href="assets/lumia-icon.png">
   <link rel="stylesheet" href="styles.css">
@@ -27,7 +27,7 @@
           <li><a href="#sources">多音源聚合</a></li>
           <li><a href="#design">界面审美</a></li>
           <li><a href="#capabilities">核心特性</a></li>
-          <li><a href="#platforms">双端原生</a></li>
+          <li><a href="#platforms">三端原生</a></li>
         </ul>
       </nav>
 
@@ -55,7 +55,7 @@
       <li><a href="#sources">多音源聚合</a></li>
       <li><a href="#design">界面审美</a></li>
       <li><a href="#capabilities">核心特性</a></li>
-      <li><a href="#platforms">双端原生与下载</a></li>
+      <li><a href="#platforms">三端原生与下载</a></li>
       <li><a href="https://github.com/ZhangKX5522/Lumia" target="_blank" rel="noopener">GitHub 源码仓库</a></li>
     </ul>
   </div>
@@ -70,7 +70,7 @@
           <a href="#lyrics">逐字歌词</a>
           <a href="#sources">多音源</a>
           <a href="#design">设计</a>
-          <a href="#platforms">双端</a>
+          <a href="#platforms">三端</a>
         </div>
         <a class="btn-subnav-cta" href="#platforms">获取 v4.5.0</a>
       </div>
@@ -168,7 +168,7 @@
             <div>
               <p class="t-body-strong" style="color: #ffffff;">硬件级凭据隔离</p>
               <p class="t-caption tile-subcopy" style="margin-top: 4px;">
-                可选平台登录态仅存储于 iOS Keychain 与 HarmonyOS AssetStore 硬件安全区，支持随时一键清空。
+                可选平台登录态仅存储于 iOS / macOS Keychain 与 HarmonyOS AssetStore 硬件安全区，支持随时一键清空。
               </p>
             </div>
           </div>
@@ -177,7 +177,7 @@
             <div>
               <p class="t-body-strong" style="color: #ffffff;">纯端侧直连 · 代码开源可审计</p>
               <p class="t-caption tile-subcopy" style="margin-top: 4px;">
-                iOS 与 HarmonyOS 双端核心源码全部以 MIT 协议公开，任何网络请求均可逐行检视。
+                iOS、HarmonyOS 与 macOS 三端核心源码全部以 MIT 协议公开，任何网络请求均可逐行检视。
               </p>
             </div>
           </div>
@@ -505,37 +505,73 @@
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
               </svg>
             </div>
-            <h3 class="t-body-strong">原子持久化与双端备份互通</h3>
-            <p class="t-caption">所有收藏、歌单与下载索引均以临时文件 fsync 原子替换落盘并留存备份副本，iOS 与 HarmonyOS 备份文件 1:1 无损互导。</p>
+            <h3 class="t-body-strong">原子持久化与三端备份互通</h3>
+            <p class="t-caption">所有收藏、歌单与下载索引均以临时文件 fsync 原子替换落盘并留存备份副本，iOS、macOS 与 HarmonyOS 备份文件 1:1 无损互导。</p>
           </article>
         </div>
       </div>
     </section>
 
     <!-- ================================================================
-         Tile 7: Widescreen Dual-Pane + Dual-Platform Native (Dark Tile 1 #272729)
+         Tile 7: MacBook & iPad Widescreen + Tri-Platform Native (Dark Tile 1 #272729)
          ================================================================ -->
     <section class="tile tile-dark" id="platforms" aria-labelledby="platforms-heading">
       <div class="container-wide">
         <div class="tile-header reveal">
-          <h2 class="t-display-lg" id="platforms-heading">双端原生，<span class="clause">同一份审美标准。</span></h2>
+          <h2 class="t-display-lg" id="platforms-heading">三端原生，<span class="clause">同一份审美标准。</span></h2>
           <p class="t-lead tile-subcopy" style="margin-top: 14px;">
-            不使用跨端套壳框架。分别以 Swift 与 ArkTS / C++20 深度打磨直板机、折叠屏与平板上的每一帧渲染与交互。
+            不使用跨端套壳框架。分别以 Swift / AppKit / Metal 与 ArkTS / C++20 深度打磨手机、折叠屏、平板与 Mac 桌面上的每一帧渲染与交互。
           </p>
         </div>
 
-        <!-- Landscape Widescreen Hardware Showcase -->
-        <figure class="widescreen-showcase reveal reveal-delay-1">
-          <div class="ipad-frame">
-            <div class="ipad-camera" aria-hidden="true"></div>
-            <div class="ipad-screen">
-              <img src="assets/shot-ipad.jpg" alt="Lumia 宽屏双栏播放页：左侧封面播控与右侧常驻逐字歌词舞台" width="1600" height="1102">
-            </div>
+        <!-- Widescreen & Desktop Interactive Showcase (macOS / iPad) -->
+        <div class="widescreen-showcase reveal reveal-delay-1" id="widescreenShowcase">
+          <div class="widescreen-tabs" role="tablist" aria-label="切换桌面与宽屏视图">
+            <button class="widescreen-tab active" type="button" data-wide="0" role="tab" aria-selected="true">macOS 逐字舞台</button>
+            <button class="widescreen-tab" type="button" data-wide="1" role="tab" aria-selected="false">macOS 深色桌面</button>
+            <button class="widescreen-tab" type="button" data-wide="2" role="tab" aria-selected="false">iPad 宽屏双栏</button>
           </div>
-          <figcaption class="widescreen-caption">宽屏双栏播放页 · iPad 与折叠屏展开态自动适配</figcaption>
-        </figure>
 
-        <div class="platform-grid reveal reveal-delay-2">
+          <figure class="widescreen-stage" data-device="macbook" id="widescreenStage">
+            <div class="widescreen-bezel">
+              <div class="widescreen-camera" aria-hidden="true"></div>
+              <div class="widescreen-screen" id="widescreenScreen">
+                <img
+                  class="wide-slide-img active"
+                  data-wide-img="0"
+                  src="assets/shot-macos-lyrics.jpg"
+                  alt="Lumia for macOS 全窗口沉浸双栏 Metal 逐字歌词舞台"
+                  width="1600"
+                  height="1000"
+                >
+                <img
+                  class="wide-slide-img"
+                  data-wide-img="1"
+                  src="assets/shot-macos-local.jpg"
+                  alt="Lumia for macOS 深色模式液态玻璃侧边栏与悬浮播控胶囊"
+                  width="1600"
+                  height="1000"
+                >
+                <img
+                  class="wide-slide-img"
+                  data-wide-img="2"
+                  src="assets/shot-ipad.jpg"
+                  alt="Lumia 宽屏双栏播放页：左侧封面播控与右侧常驻逐字歌词舞台"
+                  width="1600"
+                  height="1102"
+                >
+              </div>
+            </div>
+            <div class="macbook-base" aria-hidden="true">
+              <div class="macbook-notch"></div>
+            </div>
+            <figcaption class="widescreen-caption" id="widescreenCaption">
+              macOS 沉浸逐字舞台 · 桌面专属五档字号可调，触控板双指自然滚词
+            </figcaption>
+          </figure>
+        </div>
+
+        <div class="platform-grid platform-grid-3 reveal reveal-delay-2">
           <div class="platform-panel">
             <span class="platform-version">iOS 26+ · iPadOS · v4.5.0</span>
             <h3 class="t-display-md" style="color: #ffffff;">Lumia for iOS</h3>
@@ -577,6 +613,27 @@
               </a>
             </div>
           </div>
+
+          <div class="platform-panel">
+            <span class="platform-version">macOS 26+ · Universal · v4.5.0</span>
+            <h3 class="t-display-md" style="color: #ffffff;">Lumia for macOS</h3>
+            <p class="t-caption tile-subcopy">
+              纯 Swift / AppKit / Metal 通用原生桌面版，支持 Apple Silicon 与 Intel，延续液态玻璃与 120Hz 舞台体验。
+            </p>
+            <ul class="platform-spec-list">
+              <li>桌面专属五档逐字歌词字号实时可调（28pt ～ 48pt）</li>
+              <li>状态栏 MenuBarExtra 迷你播控与 CoreAudio 实时设备识别</li>
+              <li>NavigationSplitView 液态玻璃侧栏、64pt 悬浮胶囊与深浅色自适应</li>
+              <li>Finder 拖入整张专辑文件夹自动建单与完整桌面快捷键</li>
+            </ul>
+            <div class="platform-actions">
+              <a class="btn-primary" href="https://github.com/ZhangKX5522/Lumia/releases/tag/macos-v4.5.0" target="_blank" rel="noopener">下载 macOS v4.5.0</a>
+              <a class="link-inline-dark" href="https://github.com/ZhangKX5522/Lumia/tree/main/ios" target="_blank" rel="noopener">
+                <span>浏览 macOS 源码</span>
+                <span aria-hidden="true">›</span>
+              </a>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -602,7 +659,7 @@
       <div class="footer-notes t-fine-print">
         <p>1. 本站展示的所有界面画面与动态片段均基于 Lumia 内置演示曲库录制，不含任何真实用户歌单、播放记录或第三方平台账号信息。</p>
         <p>2. 多音源策略默认仅启用网易云与本地无损曲库；哔哩哔哩、QQ 音乐、酷狗概念版与 Apple Music 可在设置中按需开启，登录个人账号后原有平台会员权益照常适用，未开启音源不产生后台网络请求。</p>
-        <p>3. HarmonyOS v4.5.0 发行包为未签名构建产物（arm64-v8a），安装前请使用 DevEco Studio 自动签名或 hap-sign-tool 完成个人签名。</p>
+        <p>3. HarmonyOS v4.5.0 发行包为未签名构建产物（arm64-v8a），安装前请使用 DevEco Studio 自动签名或 hap-sign-tool 完成个人签名；macOS v4.5.0（Universal arm64 + x86_64）采用本地签名，首次打开可在访达中右键选择「打开」。</p>
       </div>
 
       <div class="footer-columns">
@@ -623,7 +680,7 @@
             <li><a href="#capabilities">持久离线封面缓存</a></li>
             <li><a href="#capabilities">后台批量下载与实况窗</a></li>
             <li><a href="#capabilities">局域网 Wi-Fi 传歌</a></li>
-            <li><a href="#capabilities">双端 JSON 备份互通</a></li>
+            <li><a href="#capabilities">三端 JSON 备份互通</a></li>
           </ul>
         </div>
         <div class="footer-col">
@@ -631,6 +688,7 @@
           <ul>
             <li><a href="https://github.com/ZhangKX5522/Lumia/releases/tag/v4.5.0" target="_blank" rel="noopener">Lumia iOS v4.5.0</a></li>
             <li><a href="https://github.com/ZhangKX5522/Lumia/releases/tag/harmonyos-v4.5.0" target="_blank" rel="noopener">Lumia HarmonyOS v4.5.0</a></li>
+            <li><a href="https://github.com/ZhangKX5522/Lumia/releases/tag/macos-v4.5.0" target="_blank" rel="noopener">Lumia macOS v4.5.0</a></li>
             <li><a href="https://github.com/ZhangKX5522/Lumia/releases" target="_blank" rel="noopener">历史版本归档</a></li>
           </ul>
         </div>
@@ -638,7 +696,7 @@
           <h3>开源与源码</h3>
           <ul>
             <li><a href="https://github.com/ZhangKX5522/Lumia" target="_blank" rel="noopener">GitHub 仓库主页</a></li>
-            <li><a href="https://github.com/ZhangKX5522/Lumia/tree/main/ios" target="_blank" rel="noopener">iOS Swift 工程</a></li>
+            <li><a href="https://github.com/ZhangKX5522/Lumia/tree/main/ios" target="_blank" rel="noopener">iOS / macOS Swift 工程</a></li>
             <li><a href="https://github.com/ZhangKX5522/Lumia/tree/main/harmonyos" target="_blank" rel="noopener">HarmonyOS ArkTS 工程</a></li>
             <li><a href="https://github.com/ZhangKX5522/Lumia/blob/main/LICENSE" target="_blank" rel="noopener">MIT 开源协议</a></li>
           </ul>

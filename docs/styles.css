@@ -112,6 +112,7 @@ button {
 .btn-store-hero,
 .btn-subnav-cta,
 .gallery-tab,
+.widescreen-tab,
 .source-pill,
 .sticky-dot {
   transition:
@@ -122,7 +123,7 @@ button {
     opacity 0.2s ease;
 }
 
-:is(.btn-primary, .btn-secondary-pill, .btn-store-hero, .btn-subnav-cta, .gallery-tab, .source-pill):active {
+:is(.btn-primary, .btn-secondary-pill, .btn-store-hero, .btn-subnav-cta, .gallery-tab, .widescreen-tab, .source-pill):active {
   transform: scale(0.96);
 }
 
@@ -1288,33 +1289,86 @@ button {
 }
 
 /* ==========================================================================
-   Tile 7: Upgrade 5 — Widescreen iPad Pro Dual-Pane + Dual-Platform Native
+   Tile 7: MacBook Pro / iPad Pro Widescreen + Tri-Platform Native (3-Column)
    ========================================================================== */
 
 .widescreen-showcase {
-  margin: 48px auto 0;
-  max-width: 880px;
+  margin: 40px auto 0;
+  max-width: 920px;
   display: flex;
   flex-direction: column;
   align-items: center;
 }
 
-.ipad-frame {
-  position: relative;
-  width: 100%;
-  padding: 16px;
-  border-radius: 28px;
-  background: linear-gradient(160deg, #3a3a3e 0%, #202022 45%, #141416 100%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow:
-    0 28px 64px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.26),
-    inset 0 -1px 1px rgba(0, 0, 0, 0.65);
+.widescreen-tabs {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  border-radius: var(--radius-pill);
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  margin-bottom: 30px;
 }
 
-.ipad-camera {
+.widescreen-tab {
+  color: rgba(245, 245, 247, 0.72);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.1px;
+  padding: 8px 16px;
+  border-radius: var(--radius-pill);
+  min-height: 34px;
+  white-space: nowrap;
+}
+
+.widescreen-tab:hover {
+  color: #ffffff;
+}
+
+.widescreen-tab.active {
+  background-color: #ffffff;
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.widescreen-stage {
+  margin: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.widescreen-bezel {
+  position: relative;
+  width: 92%;
+  padding: 13px 13px 15px;
+  border-radius: 22px 22px 10px 10px;
+  background: linear-gradient(160deg, #3c3c40 0%, #1f1f22 48%, #131315 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 30px 68px rgba(0, 0, 0, 0.50),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.28),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.65);
+  transition:
+    width 0.42s var(--ease-museum),
+    border-radius 0.42s var(--ease-museum),
+    padding 0.42s var(--ease-museum);
+}
+
+.widescreen-stage[data-device="ipad"] .widescreen-bezel {
+  width: 88%;
+  padding: 16px;
+  border-radius: 28px;
+}
+
+.widescreen-camera {
   position: absolute;
-  top: 6px;
+  top: 5px;
   left: 50%;
   transform: translateX(-50%);
   width: 5px;
@@ -1322,45 +1376,101 @@ button {
   border-radius: 50%;
   background-color: #2c3a4c;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+  z-index: 3;
 }
 
-.ipad-screen {
+.widescreen-screen {
+  position: relative;
   width: 100%;
-  aspect-ratio: 1600 / 1102;
-  border-radius: 14px;
+  aspect-ratio: 1600 / 1000;
+  border-radius: 10px;
   overflow: hidden;
   background-color: #0b0b0e;
+  transition: aspect-ratio 0.42s var(--ease-museum), border-radius 0.42s var(--ease-museum);
 }
 
-.ipad-screen img {
+.widescreen-stage[data-device="ipad"] .widescreen-screen {
+  aspect-ratio: 1600 / 1102;
+  border-radius: 14px;
+}
+
+.wide-slide-img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  opacity: 0;
+  transform: scale(1.012);
+  transition: opacity 0.42s var(--ease-museum), transform 0.52s var(--ease-museum);
+}
+
+.wide-slide-img.active {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Machined Space-Black MacBook Aluminum Chin Silhouette */
+.macbook-base {
+  position: relative;
+  width: 100%;
+  height: 14px;
+  margin-top: -1px;
+  border-radius: 2px 2px 14px 14px;
+  background: linear-gradient(180deg, #4b4b50 0%, #343438 42%, #1d1d20 100%);
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 16px 32px rgba(0, 0, 0, 0.42);
+  transition: opacity 0.32s ease, transform 0.38s var(--ease-museum), height 0.38s var(--ease-museum);
+}
+
+.macbook-notch {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 96px;
+  height: 5px;
+  border-radius: 0 0 6px 6px;
+  background-color: #202023;
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.widescreen-stage[data-device="ipad"] .macbook-base {
+  opacity: 0;
+  height: 0;
+  transform: translateY(-6px);
+  overflow: hidden;
+  border-top: none;
+  box-shadow: none;
 }
 
 .widescreen-caption {
-  margin-top: 16px;
+  margin-top: 18px;
   font-size: 13px;
   color: var(--color-body-muted);
   text-align: center;
 }
 
 .platform-grid {
-  margin: 44px auto 0;
-  max-width: 1040px;
+  margin: 48px auto 0;
+  max-width: 1160px;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
 }
 
 .platform-panel {
   background-color: var(--color-tile-2);
   border: 1px solid var(--color-hairline-dark);
   border-radius: var(--radius-lg);
-  padding: 34px 30px;
+  padding: 30px 26px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 13px;
+}
+
+.platform-panel .t-display-md {
+  font-size: 25px;
 }
 
 .platform-version {
@@ -1395,10 +1505,10 @@ button {
 .platform-actions {
   margin-top: auto;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14px;
-  padding-top: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding-top: 12px;
 }
 
 .download-band {
@@ -1544,6 +1654,10 @@ button {
     grid-template-columns: 300px minmax(0, 1fr);
     gap: 44px;
   }
+  .platform-grid {
+    grid-template-columns: 1fr;
+    max-width: 680px;
+  }
 }
 
 @media (max-width: 833px) {
@@ -1676,12 +1790,25 @@ button {
   .source-pill-meta {
     text-align: left;
   }
-  .ipad-frame {
-    padding: 9px;
+  .widescreen-bezel,
+  .widescreen-stage[data-device="ipad"] .widescreen-bezel {
+    width: 96%;
+    padding: 8px;
+    border-radius: 14px 14px 7px 7px;
+  }
+  .widescreen-stage[data-device="ipad"] .widescreen-bezel {
     border-radius: 18px;
   }
-  .ipad-screen {
-    border-radius: 10px;
+  .widescreen-screen,
+  .widescreen-stage[data-device="ipad"] .widescreen-screen {
+    border-radius: 7px;
+  }
+  .macbook-base {
+    height: 10px;
+  }
+  .macbook-notch {
+    width: 64px;
+    height: 3.5px;
   }
   .platform-panel {
     padding: 26px 20px;
