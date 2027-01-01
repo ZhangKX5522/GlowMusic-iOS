@@ -1,9 +1,10 @@
-import { formatTimeMMSS, HapticsManager, TrackItem } from 'lumia_core';
+import { ArtworkCacheManager, formatTimeMMSS, HapticsManager, TrackItem } from 'lumia_core';
 import { LumiaTokens } from './DesignTokens';
 import { LumiaSymbols } from './SymbolMap';
 
 /**
- * 统一封面缩略图：支持内置演示渐变封面（demo://aurora | demo://crimson）、远程 HTTPS 封面与优雅占位符。
+ * 统一封面缩略图：离线优先读取持久化磁盘缓存（飞行模式秒出图），未命中则静默拉取并原子落盘；
+ * 同时支持内置演示渐变封面（demo://aurora | demo://crimson）与优雅占位符。
  */
 @ComponentV2
 export struct ArtworkThumbnail {
@@ -11,6 +12,12 @@ export struct ArtworkThumbnail {
   @Param sizeVp: number = 48;
   @Param radiusVp: number = LumiaTokens.RADIUS_ARTWORK_SM;
   @Param isPodcast: boolean = false;
+
+  private lastPrefetchedUrl: string = '';
+
+  aboutToAppear(): void {
+    this.scheduleOfflineCacheIfNeeded();
+  }
 
   private gradientColors(): [ResourceColor, number][] {
     if (this.artworkUrl === 'demo://aurora') {
@@ -25,15 +32,52 @@ export struct ArtworkThumbnail {
     return [['#252532', 0.0], ['#3B2335', 1.0]];
   }
 
-  private isRemoteImage(): boolean {
+  private scheduleOfflineCacheIfNeeded(): void {
     const trimmed = this.artworkUrl.trim();
-    return trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('file://');
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+      return;
+    }
+    const cache = ArtworkCacheManager.getSharedInstance();
+    if (cache === undefined) { return; }
+    if (cache.resolveLocalCachedUri(trimmed) !== undefined) { return; }
+    if (this.lastPrefetchedUrl === trimmed) { return; }
+    this.lastPrefetchedUrl = trimmed;
+    void cache.loadOrFetchBytes(trimmed);
+  }
+
+  private resolvedImageUri(): string | undefined {
+    const trimmed = this.artworkUrl.trim();
+    if (trimmed.length === 0 || trimmed.startsWith('demo://')) {
+      return undefined;
+    }
+    const cache = ArtworkCacheManager.getSharedInstance();
+    if (cache !== undefined) {
+      // 订阅缓存修订号，落盘完成后自动无感切换为本地 file:// 离线路径
+      const rev = cache.cacheRevision;
+      if (rev >= 0) {
+        const localUri = cache.resolveLocalCachedUri(trimmed);
+        if (localUri !== undefined) {
+          return localUri;
+        }
+      }
+      if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+        if (this.lastPrefetchedUrl !== trimmed) {
+          this.lastPrefetchedUrl = trimmed;
+          void cache.loadOrFetchBytes(trimmed);
+        }
+        return trimmed;
+      }
+    }
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('file://')) {
+      return trimmed;
+    }
+    return undefined;
   }
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
-      if (this.isRemoteImage()) {
-        Image(this.artworkUrl)
+      if (this.resolvedImageUri() !== undefined) {
+        Image(this.resolvedImageUri()!)
           .width(this.sizeVp)
           .height(this.sizeVp)
           .objectFit(ImageFit.Cover)

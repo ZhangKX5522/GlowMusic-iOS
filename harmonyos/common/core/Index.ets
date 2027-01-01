@@ -382,3 +382,28 @@ export {
   SweepRun,
   SweepSpan
 } from './src/main/ets/stage/LyricStagePhysics';
+
+// Phase 5: Persistent Offline Artwork Cache, 6-Color Palette, Background Downloads & LiveView
+export {
+  ArtworkCacheManager,
+  ArtworkDiskFileEntry,
+  BinaryCacheAdapter,
+  DecodedArtworkRgba,
+  FileSystemBinaryCacheAdapter,
+  InMemoryBinaryCacheAdapter,
+  RgbTriplet
+} from './src/main/ets/media/ArtworkCacheManager';
+
+export {
+  BatchDownloadLiveSnapshot,
+  LiveViewCoordinator
+} from './src/main/ets/download/LiveViewCoordinator';
+
+export {
+  ActiveTransferHandle,
+  DownloadManager,
+  DownloadStreamResolver,
+  DownloadTransferBackend,
+  DownloadTransferCallbacks,
+  DownloadTransferRequest
+} from './src/main/ets/download/DownloadManager';

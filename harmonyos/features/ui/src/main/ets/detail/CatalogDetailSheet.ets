@@ -164,56 +164,70 @@ export struct CatalogDetailSheet {
                   .width('100%')
               }
 
-              // 简洁动作行
-              Row({ space: 10 }) {
-                GlassCapsuleActionButton({
-                  label: '播放全部',
-                  symbol: LumiaSymbols.PLAY_FILL,
-                  primary: true,
-                  onTap: () => {
-                    const list = this.currentTracks();
-                    if (list.length > 0) {
-                      this.store.playTrack(list[0], {
-                        queue: list,
-                        index: 0,
-                        autoPlay: true
-                      });
-                    }
-                  }
-                })
-
-                if (this.store.activePodcastShow !== undefined) {
+              // 简洁动作行（单排短文案胶囊，横向溢出可滑动，绝不换行截断）
+              Scroll() {
+                Row({ space: 8 }) {
                   GlassCapsuleActionButton({
-                    label: this.store.activePodcastShow.isSubscribed ? '已订阅' : '订阅',
-                    symbol: this.store.activePodcastShow.isSubscribed
-                      ? LumiaSymbols.CHECKMARK
-                      : LumiaSymbols.PLUS,
-                    onTap: () => {
-                      void this.store.togglePodcastSubscription();
-                    }
-                  })
-
-                  GlassCapsuleActionButton({
-                    label: this.store.activePodcastAscending ? '正序' : '倒序',
-                    symbol: LumiaSymbols.SORT,
-                    onTap: () => {
-                      void this.store.togglePodcastSortOrder();
-                    }
-                  })
-                } else {
-                  GlassCapsuleActionButton({
-                    label: '存为歌单',
-                    symbol: LumiaSymbols.ADD_SONGLIST,
+                    label: '播放全部',
+                    symbol: LumiaSymbols.PLAY_FILL,
+                    primary: true,
                     onTap: () => {
                       const list = this.currentTracks();
                       if (list.length > 0) {
-                        const created = this.store.playlists.createPlaylist(this.headerTitle(), '', undefined, list);
-                        this.store.showTransientBanner(`已保存歌单「${created.name}」`);
+                        this.store.playTrack(list[0], {
+                          queue: list,
+                          index: 0,
+                          autoPlay: true
+                        });
                       }
                     }
                   })
+
+                  if (this.currentTracks().length > 0) {
+                    GlassCapsuleActionButton({
+                      label: '下载',
+                      symbol: LumiaSymbols.DOWNLOAD_CIRCLE,
+                      onTap: () => {
+                        this.store.downloadTracks(this.currentTracks(), this.headerTitle());
+                      }
+                    })
+                  }
+
+                  if (this.store.activePodcastShow !== undefined) {
+                    GlassCapsuleActionButton({
+                      label: this.store.activePodcastShow.isSubscribed ? '已订阅' : '订阅',
+                      symbol: this.store.activePodcastShow.isSubscribed
+                        ? LumiaSymbols.CHECKMARK
+                        : LumiaSymbols.PLUS,
+                      onTap: () => {
+                        void this.store.togglePodcastSubscription();
+                      }
+                    })
+
+                    GlassCapsuleActionButton({
+                      label: this.store.activePodcastAscending ? '正序' : '倒序',
+                      symbol: LumiaSymbols.SORT,
+                      onTap: () => {
+                        void this.store.togglePodcastSortOrder();
+                      }
+                    })
+                  } else {
+                    GlassCapsuleActionButton({
+                      label: '存为歌单',
+                      symbol: LumiaSymbols.ADD_SONGLIST,
+                      onTap: () => {
+                        const list = this.currentTracks();
+                        if (list.length > 0) {
+                          const created = this.store.playlists.createPlaylist(this.headerTitle(), '', undefined, list);
+                          this.store.showTransientBanner(`已保存歌单「${created.name}」`);
+                        }
+                      }
+                    })
+                  }
                 }
               }
+              .scrollable(ScrollDirection.Horizontal)
+              .scrollBar(BarState.Off)
               .width('100%')
             }
             .width('100%')

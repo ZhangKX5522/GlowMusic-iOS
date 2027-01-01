@@ -81,6 +81,26 @@ export struct PlaylistDetailView {
 
         Blank()
 
+        Button({ type: ButtonType.Circle }) {
+          SymbolGlyph(LumiaSymbols.PLUS)
+            .fontSize(16)
+            .fontColor([LumiaTokens.ACCENT])
+        }
+        .width(34)
+        .height(34)
+        .backgroundColor(LumiaTokens.CHIP_BG)
+        .onClick(() => {
+          HapticsManager.tap();
+          const added = this.store.playlists.addTracks(
+            this.store.builtInDemoTracks,
+            this.playlistId
+          );
+          this.store.syncQueueIfActivePlaylistChanged(this.playlistId);
+          this.store.showTransientBanner(
+            added > 0 ? `已添加 ${added} 首演示曲` : '内置演示曲已在列表中'
+          );
+        })
+
         Button({ type: ButtonType.Capsule }) {
           Row({ space: 4 }) {
             SymbolGlyph(LumiaSymbols.SORT)
@@ -221,17 +241,15 @@ export struct PlaylistDetailView {
                 }
 
                 GlassCapsuleActionButton({
-                  label: '加曲目',
-                  symbol: LumiaSymbols.PLUS,
+                  label: '下载',
+                  symbol: LumiaSymbols.DOWNLOAD_CIRCLE,
                   onTap: () => {
-                    const added = this.store.playlists.addTracks(
-                      this.store.builtInDemoTracks,
-                      this.playlistId
-                    );
-                    this.store.syncQueueIfActivePlaylistChanged(this.playlistId);
-                    this.store.showTransientBanner(
-                      added > 0 ? `已添加 ${added} 首演示曲` : '内置演示曲已在列表中'
-                    );
+                    const pl = this.currentPlaylist();
+                    if (pl !== undefined && pl.orderedTracks.length > 0) {
+                      this.store.downloadTracks(pl.orderedTracks, pl.name);
+                    } else {
+                      this.store.showTransientBanner('列表为空，暂无可下载曲目');
+                    }
                   }
                 })
               }
@@ -247,7 +265,7 @@ export struct PlaylistDetailView {
                 Text('列表还是空的')
                   .fontSize(15)
                   .fontColor(LumiaTokens.TEXT_SECONDARY)
-                Text('点击上方「加曲目」即可加入演示曲测试独立断点')
+                Text('点击右上角「+」即可加入演示曲测试独立断点')
                   .fontSize(12)
                   .fontColor(LumiaTokens.TEXT_TERTIARY)
               }

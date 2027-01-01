@@ -37,6 +37,8 @@ import { detectDefaultChineseScript } from '../lyrics/LyricCrypto';
 import { AutoLyricsResponse, LyricLine } from '../lyrics/LyricModels';
 import { LyricParser } from '../lyrics/LyricParser';
 import { NativeLyricsService } from '../lyrics/NativeLyricsService';
+import { DownloadManager } from '../download/DownloadManager';
+import { ArtworkCacheManager } from '../media/ArtworkCacheManager';
 import { BilibiliService } from '../music/BilibiliService';
 import { BridgeAPIClient } from '../music/BridgeAPIClient';
 import {
@@ -193,6 +195,8 @@ export class PlayerStore {
   readonly cacheConfig: MediaCacheConfig;
   readonly musicHub: NativeMusicHub;
   readonly lyricsService: NativeLyricsService;
+  readonly artworkCache: ArtworkCacheManager;
+  readonly downloads: DownloadManager;
   readonly mirrorStore: LibraryMirrorStore;
   readonly favoriteCoordinator: FavoriteCoordinator;
 
@@ -321,6 +325,21 @@ export class PlayerStore {
 
     this.musicHub = new NativeMusicHub(this.credentials);
     this.lyricsService = new NativeLyricsService(storageDir, undefined, storageAdapter);
+    this.artworkCache = new ArtworkCacheManager(storageDir, this.cacheConfig);
+    ArtworkCacheManager.setSharedInstance(this.artworkCache);
+    this.downloads = new DownloadManager(
+      storageDir,
+      this.musicHub,
+      this.artworkCache,
+      this.lyricsService,
+      this.bgRunning,
+      storageAdapter
+    );
+    this.downloads.setLyricProvidersProvider(() => this.sourcePolicy.allowedLyricPlatformProviders);
+    this.downloads.onDownloadCompleted = () => {
+      this.refreshCacheUsage();
+    };
+    this.artworkCache.setProtectedUrlsProvider(() => this.collectProtectedArtworkUrls());
     this.mirrorStore = new LibraryMirrorStore(storageDir, undefined, storageAdapter);
     this.favoriteCoordinator = new FavoriteCoordinator(this.library, this.mirrorStore);
     attachLiveSyncProviders(this.musicHub, this.mirrorStore, this.favoriteCoordinator);
@@ -341,6 +360,7 @@ export class PlayerStore {
       this.attachAbilityContext(context);
       void this.refreshEnabledAccounts();
       void this.lyricsService.prewarmIndexes();
+      void this.precacheOwnedArtworks();
     }
 
     this.restoreInitialSessionIfNeeded();
@@ -352,6 +372,7 @@ export class PlayerStore {
 
   attachAbilityContext(context: common.UIAbilityContext): void {
     this.bgRunning.attachContext(context);
+    this.downloads.attachContext(context);
     void this.avSession.initialize(context, {
       onPlay: () => {
         this.togglePlayPause(true);
@@ -396,6 +417,7 @@ export class PlayerStore {
       this.snapshotActivePlaylistState(true);
       this.playlists.flushPendingWrites();
       this.library.flushPendingWrites();
+      this.downloads.flushPendingWrites();
     }
     this.updateKeepScreenOnState();
   }
@@ -860,6 +882,7 @@ export class PlayerStore {
     this.isPlaying = autoPlay;
     this.inlineLyrics = extractInlineLyricPreview(track);
     this.activePalette = this.resolvePaletteForTrack(track);
+    void this.extractAndApplyDynamicPalette(track, sessionId);
     this.chineseScriptMode = this.chineseScriptModeForTrack(track);
     this.loadLyricsForTrack(track, false);
 
@@ -1575,6 +1598,7 @@ export class PlayerStore {
   setCacheLimitOption(option: MediaCacheLimitOption): void {
     this.cacheLimitOption = option;
     this.cacheConfig.setLimitOption(option);
+    this.artworkCache.enforceDiskBudget();
     this.refreshCacheUsage();
   }
 
@@ -1584,8 +1608,73 @@ export class PlayerStore {
 
   clearArtworkCache(): void {
     this.cacheConfig.clearArtworkCache();
+    this.artworkCache.clearMemoryIndex();
     this.refreshCacheUsage();
     this.showTransientBanner('已清理离线封面缓存');
+  }
+
+  downloadTracks(tracks: TrackItem[], groupTitle?: string): number {
+    const added = this.downloads.enqueue(tracks, groupTitle);
+    if (added > 0) {
+      this.showTransientBanner(`已加入 ${added} 项下载队列`);
+    } else {
+      this.showTransientBanner('所选曲目均已离线下载或已在队列中');
+    }
+    return added;
+  }
+
+  private collectProtectedArtworkUrls(): Set<string> {
+    const urls = new Set<string>();
+    for (let i = 0; i < this.library.favorites.length; i++) {
+      if (this.library.favorites[i].artworkUrl.length > 0) {
+        urls.add(this.library.favorites[i].artworkUrl);
+      }
+    }
+    for (let i = 0; i < this.library.recent.length; i++) {
+      if (this.library.recent[i].artworkUrl.length > 0) {
+        urls.add(this.library.recent[i].artworkUrl);
+      }
+    }
+    for (let p = 0; p < this.playlists.playlists.length; p++) {
+      const tracks = this.playlists.playlists[p].tracks;
+      for (let t = 0; t < tracks.length; t++) {
+        if (tracks[t].artworkUrl.length > 0) { urls.add(tracks[t].artworkUrl); }
+      }
+    }
+    for (let d = 0; d < this.downloads.records.length; d++) {
+      if (this.downloads.records[d].track.artworkUrl.length > 0) {
+        urls.add(this.downloads.records[d].track.artworkUrl);
+      }
+    }
+    return urls;
+  }
+
+  private async precacheOwnedArtworks(): Promise<void> {
+    const tracks: TrackItem[] = [
+      ...this.library.favorites,
+      ...this.library.recent,
+      ...this.downloads.completedRecords.map((r) => r.track)
+    ];
+    for (let p = 0; p < this.playlists.playlists.length; p++) {
+      const plTracks = this.playlists.playlists[p].tracks;
+      for (let i = 0; i < plTracks.length; i++) { tracks.push(plTracks[i]); }
+    }
+    const fetched = await this.artworkCache.precacheTracks(tracks, 60);
+    if (fetched > 0) {
+      this.refreshCacheUsage();
+    }
+  }
+
+  private async extractAndApplyDynamicPalette(track: TrackItem, sessionId: number): Promise<void> {
+    const url = track.artworkUrl.trim();
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      return;
+    }
+    const palette = await this.artworkCache.extractPalette(url);
+    if (sessionId === this.playbackSessionId && this.currentTrack?.canonicalKey === track.canonicalKey) {
+      this.activePalette = palette;
+      this.refreshCacheUsage();
+    }
   }
 
   clearLyricCache(): void {
@@ -1644,6 +1733,7 @@ export class PlayerStore {
     this.snapshotActivePlaylistState(true);
     this.playlists.flushPendingWrites();
     this.library.flushPendingWrites();
+    this.downloads.flushPendingWrites();
     await this.audio.release();
     await this.avSession.destroy();
     await this.bgRunning.stopRunningNow();
@@ -1729,14 +1819,15 @@ export class PlayerStore {
 
   private resolveLocalAudioPath(track: TrackItem): string | undefined {
     const rel = track.localFileRelativePath;
-    if (rel === undefined || rel.trim().length === 0) { return undefined; }
-    const full = rel.startsWith('/') ? rel : `${this.storageDir}/${rel}`;
-    try {
-      if (fileIo.accessSync(full)) { return full; }
-    } catch {
-      return undefined;
+    if (rel !== undefined && rel.trim().length > 0) {
+      const full = rel.startsWith('/') ? rel : `${this.storageDir}/${rel}`;
+      try {
+        if (fileIo.accessSync(full)) { return full; }
+      } catch {
+        // fall through to downloaded audio lookup
+      }
     }
-    return undefined;
+    return this.downloads.localAudioFilePath(track);
   }
 
   private resolvePaletteForTrack(track: TrackItem): AlbumPalette {

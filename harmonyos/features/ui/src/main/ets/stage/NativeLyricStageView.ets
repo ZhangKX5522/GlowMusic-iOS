@@ -1,9 +1,7 @@
 import { displaySync } from '@kit.ArkGraphics2D';
-import { image } from '@kit.ImageKit';
 import lumiaStageNative from 'liblumia_stage.so';
 import {
   CascadeSpringScrollEngine,
-  defaultHttpTransport,
   getStageRenderMetrics,
   HapticsManager,
   LangTag,
@@ -197,33 +195,9 @@ export struct NativeLyricStageView {
 
   private async fetchAndUploadArtworkTexture(url: string): Promise<void> {
     try {
-      const headers: Record<string, string> = {};
-      if (url.includes('hdslb.com') || url.includes('bilibili.com')) {
-        headers['Referer'] = 'https://www.bilibili.com/';
-      }
-      const resp = await defaultHttpTransport.request({
-        url,
-        method: 'GET',
-        headers,
-        timeoutMs: 8000
-      });
-      if (resp.statusCode < 200 || resp.statusCode >= 300 || resp.bodyBytes === undefined || resp.bodyBytes.byteLength === 0) {
-        return;
-      }
-      const buf = resp.bodyBytes.buffer.slice(resp.bodyBytes.byteOffset, resp.bodyBytes.byteOffset + resp.bodyBytes.byteLength);
-      const source = image.createImageSource(buf);
-      const pm = await source.createPixelMap({
-        desiredSize: { width: 128, height: 128 },
-        desiredPixelFormat: image.PixelMapFormat.RGBA_8888
-      });
-      const info = await pm.getImageInfo();
-      const rgbaBuf = new ArrayBuffer(info.size.width * info.size.height * 4);
-      await pm.readPixelsToBuffer(rgbaBuf);
-      void pm.release();
-      void source.release();
-
-      if (this.lastArtworkUrl === url) {
-        lumiaStageNative.updateStageArtwork(this.surfaceId, info.size.width, info.size.height, rgbaBuf, false);
+      const decoded = await this.store.artworkCache.decodeArtworkRgba(url, 128);
+      if (decoded !== undefined && this.lastArtworkUrl === url) {
+        lumiaStageNative.updateStageArtwork(this.surfaceId, decoded.width, decoded.height, decoded.rgba, false);
       }
     } catch {
       // Keep palette velvet fallback smoothly on artwork fetch error

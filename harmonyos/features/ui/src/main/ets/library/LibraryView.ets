@@ -15,6 +15,7 @@ import {
   UnifiedTrackRow
 } from '../theme/GlassComponents';
 import { LumiaSymbols } from '../theme/SymbolMap';
+import { DownloadsManagerView } from './DownloadsManagerView';
 
 enum LibrarySubPage {
   ROOT = 'root',
@@ -59,6 +60,15 @@ export struct LibraryView {
 
   private activeMirrorSnapshot(): PlatformLibrarySnapshot | undefined {
     return this.store.mirrorStore.snapshot(this.activePlatform);
+  }
+
+  private downloadsBadgeText(): string {
+    const _rev = this.store.downloads.revision;
+    if (_rev < 0) { return ''; }
+    const active = this.store.downloads.activeTransferCount;
+    if (active > 0) { return `下载中 ${active}`; }
+    const done = this.store.downloads.completedRecords.length;
+    return done > 0 ? `${done}` : '';
   }
 
   private addTrackToFirstOrNewPlaylist(track: TrackItem): void {
@@ -278,29 +288,13 @@ export struct LibraryView {
       .height('100%')
       .backgroundColor(LumiaTokens.PAGE_BG)
     } else if (this.subPage === LibrarySubPage.DOWNLOADS) {
-      Column() {
-        this.subPageHeader('下载管理', '')
-        Column({ space: 12 }) {
-          SymbolGlyph(LumiaSymbols.DOWNLOAD_CIRCLE)
-            .fontSize(42)
-            .fontColor([LumiaTokens.ACCENT])
-          Text('离线下载管理')
-            .fontSize(18)
-            .fontWeight(600)
-            .fontColor(LumiaTokens.TEXT_PRIMARY)
-          Text('后台批量流式落盘与实况窗进度将于 Phase 6 接入')
-            .fontSize(13)
-            .fontColor(LumiaTokens.TEXT_SECONDARY)
-            .textAlign(TextAlign.Center)
-            .padding({ left: 32, right: 32 })
+      DownloadsManagerView({
+        store: this.store,
+        topSafeVp: this.topSafeVp,
+        onBack: () => {
+          this.subPage = LibrarySubPage.ROOT;
         }
-        .width('100%')
-        .layoutWeight(1)
-        .justifyContent(FlexAlign.Center)
-      }
-      .width('100%')
-      .height('100%')
-      .backgroundColor(LumiaTokens.PAGE_BG)
+      })
     } else if (this.subPage === LibrarySubPage.PLATFORM) {
       Column() {
         this.subPageHeader(this.platformEntryTitle(), '同步', () => {
@@ -510,7 +504,7 @@ export struct LibraryView {
               this.subPage = LibrarySubPage.LOCAL;
             })
             Divider().color(LumiaTokens.DIVIDER).margin({ left: 56 })
-            this.entryRow(LumiaSymbols.DOWNLOAD_CIRCLE, '下载管理', '', () => {
+            this.entryRow(LumiaSymbols.DOWNLOAD_CIRCLE, '下载管理', this.downloadsBadgeText(), () => {
               this.subPage = LibrarySubPage.DOWNLOADS;
             })
             Divider().color(LumiaTokens.DIVIDER).margin({ left: 56 })

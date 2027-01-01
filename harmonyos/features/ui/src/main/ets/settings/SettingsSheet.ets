@@ -57,6 +57,13 @@ const ALL_RENDER_PROFILES: StageRenderProfile[] = [
   StageRenderProfile.ULTRA
 ];
 
+const PODCAST_DOWNLOAD_QUALITIES: NetEaseQuality[] = [
+  NetEaseQuality.STANDARD,
+  NetEaseQuality.EXHIGH
+];
+
+const DOWNLOAD_CONCURRENCY_OPTIONS: number[] = [1, 2, 3];
+
 /**
  * 设置页（严格按使用频率重构为 5 个极简分组，零冗长说明 footer）：
  * 1) 账号与音源（网易云主源 + 扫码/Cookie 登录 + 二级页按需开启 B 站/QQ/酷狗/Apple Music 搜索）
@@ -693,7 +700,7 @@ export struct SettingsSheet {
 
             // 2. 音质与下载
             this.sectionTitle('音质与下载')
-            Column({ space: 10 }) {
+            Column({ space: 12 }) {
               Row() {
                 Text('在线试听音质')
                   .fontSize(15)
@@ -720,10 +727,113 @@ export struct SettingsSheet {
                     .onClick(() => {
                       HapticsManager.selection();
                       this.store.setNetEaseQuality(q);
+                      this.store.downloads.updateSettings((s) => { s.musicQuality = q; });
                     })
                   },
                   (q: NetEaseQuality) => q
                 )
+              }
+              .width('100%')
+
+              Divider().color(LumiaTokens.DIVIDER)
+
+              Row() {
+                Text('播客下载音质')
+                  .fontSize(15)
+                  .fontColor(LumiaTokens.TEXT_PRIMARY)
+                Blank()
+                Row({ space: 8 }) {
+                  ForEach(
+                    PODCAST_DOWNLOAD_QUALITIES,
+                    (pq: NetEaseQuality) => {
+                      Button({ type: ButtonType.Capsule }) {
+                        Text(pq === NetEaseQuality.STANDARD ? '128k' : '320k')
+                          .fontSize(12)
+                          .fontColor(
+                            this.store.downloads.settings.podcastQuality === pq ? '#FFFFFFFF' : LumiaTokens.TEXT_PRIMARY
+                          )
+                          .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                      }
+                      .backgroundColor(
+                        this.store.downloads.settings.podcastQuality === pq ? LumiaTokens.ACCENT : LumiaTokens.CHIP_BG
+                      )
+                      .onClick(() => {
+                        HapticsManager.selection();
+                        this.store.downloads.updateSettings((s) => { s.podcastQuality = pq; });
+                      })
+                    },
+                    (pq: NetEaseQuality) => `pod_q_${pq}`
+                  )
+                }
+              }
+              .width('100%')
+
+              Divider().color(LumiaTokens.DIVIDER)
+
+              Row() {
+                Text('并发下载数')
+                  .fontSize(15)
+                  .fontColor(LumiaTokens.TEXT_PRIMARY)
+                Blank()
+                Row({ space: 8 }) {
+                  ForEach(
+                    DOWNLOAD_CONCURRENCY_OPTIONS,
+                    (n: number) => {
+                      Button({ type: ButtonType.Capsule }) {
+                        Text(`${n}`)
+                          .fontSize(12)
+                          .fontColor(
+                            this.store.downloads.settings.maxConcurrentDownloads === n
+                              ? '#FFFFFFFF'
+                              : LumiaTokens.TEXT_PRIMARY
+                          )
+                          .padding({ left: 12, right: 12, top: 5, bottom: 5 })
+                      }
+                      .backgroundColor(
+                        this.store.downloads.settings.maxConcurrentDownloads === n
+                          ? LumiaTokens.ACCENT
+                          : LumiaTokens.CHIP_BG
+                      )
+                      .onClick(() => {
+                        HapticsManager.selection();
+                        this.store.downloads.updateSettings((s) => { s.maxConcurrentDownloads = n; });
+                      })
+                    },
+                    (n: number) => `dl_conc_${n}`
+                  )
+                }
+              }
+              .width('100%')
+
+              Divider().color(LumiaTokens.DIVIDER)
+
+              Row({ space: 10 }) {
+                Text('仅 Wi-Fi 下载')
+                  .fontSize(15)
+                  .fontColor(LumiaTokens.TEXT_PRIMARY)
+                  .layoutWeight(1)
+                Toggle({ type: ToggleType.Switch, isOn: this.store.downloads.settings.wifiOnly })
+                  .selectedColor(LumiaTokens.ACCENT)
+                  .onChange((v: boolean) => {
+                    HapticsManager.selection();
+                    this.store.downloads.updateSettings((s) => { s.wifiOnly = v; });
+                  })
+              }
+              .width('100%')
+
+              Divider().color(LumiaTokens.DIVIDER)
+
+              Row({ space: 10 }) {
+                Text('下载时缓存歌词')
+                  .fontSize(15)
+                  .fontColor(LumiaTokens.TEXT_PRIMARY)
+                  .layoutWeight(1)
+                Toggle({ type: ToggleType.Switch, isOn: this.store.downloads.settings.cacheLyricsWithAudio })
+                  .selectedColor(LumiaTokens.ACCENT)
+                  .onChange((v: boolean) => {
+                    HapticsManager.selection();
+                    this.store.downloads.updateSettings((s) => { s.cacheLyricsWithAudio = v; });
+                  })
               }
               .width('100%')
             }
