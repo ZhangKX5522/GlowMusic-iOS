@@ -68,6 +68,7 @@ export class AudioEngine {
   private lastErrorMessage?: string;
 
   private avPlayer?: media.AVPlayer;
+  private creatingPlayerPromise?: Promise<media.AVPlayer>;
   private openLocalFile?: fileIo.File;
   private pendingInitialSeekSec?: number;
   private pendingAutoPlay: boolean = true;
@@ -197,7 +198,16 @@ export class AudioEngine {
       this.closeOpenLocalFile();
       const opened = fileIo.openSync(filePath, fileIo.OpenMode.READ_ONLY);
       this.openLocalFile = opened;
-      player.url = `fd://${opened.fd}`;
+      try {
+        const st = fileIo.statSync(filePath);
+        if (st.size > 0) {
+          player.fdSrc = { fd: opened.fd, offset: 0, length: st.size };
+        } else {
+          player.url = `fd://${opened.fd}`;
+        }
+      } catch {
+        player.url = `fd://${opened.fd}`;
+      }
     } catch (err) {
       if (gen !== this.loadGeneration) {
         return;
@@ -389,14 +399,23 @@ export class AudioEngine {
     if (this.avPlayer !== undefined) {
       return this.avPlayer;
     }
-    try {
-      const created = await media.createAVPlayer();
-      this.avPlayer = created;
-      this.bindAVPlayerEvents(created);
-      return created;
-    } catch (err) {
-      throw (err instanceof Error ? err : new Error(String(err)));
+    if (this.creatingPlayerPromise !== undefined) {
+      return this.creatingPlayerPromise;
     }
+    const task = (async (): Promise<media.AVPlayer> => {
+      try {
+        const created = await media.createAVPlayer();
+        this.avPlayer = created;
+        this.bindAVPlayerEvents(created);
+        return created;
+      } catch (err) {
+        throw (err instanceof Error ? err : new Error(String(err)));
+      } finally {
+        this.creatingPlayerPromise = undefined;
+      }
+    })();
+    this.creatingPlayerPromise = task;
+    return task;
   }
 
   private bindAVPlayerEvents(player: media.AVPlayer): void {

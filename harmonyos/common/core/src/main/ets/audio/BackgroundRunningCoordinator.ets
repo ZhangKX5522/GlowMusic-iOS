@@ -39,7 +39,10 @@ export class BackgroundRunningCoordinator {
 
   releaseDataTransferRunning(): void {
     this.transferRequested = false;
-    if (!this.audioRequested) {
+    if (this.audioRequested) {
+      // 仅保留 AUDIO_PLAYBACK 模式，及时释放不再使用的 DATA_TRANSFER 权限
+      void this.syncBackgroundModes();
+    } else {
       this.scheduleReleaseAfterIdle(4000);
     }
   }

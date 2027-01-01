@@ -182,6 +182,7 @@ struct Index {
       store: this.store,
       topSafeVp: this.layout.topSafeVp,
       bottomSafeVp: this.layout.bottomSafeVp,
+      windowWidthVp: this.layout.windowWidthVp,
       onDismiss: () => {
         this.store.setPlayerExpanded(false);
       }

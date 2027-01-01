@@ -1,4 +1,5 @@
 import {
+  CatalogCard,
   HapticsManager,
   PlayerStore,
   TrackItem
@@ -12,16 +13,32 @@ import {
 import { LumiaSymbols } from '../theme/SymbolMap';
 
 /**
- * 统一二级详情弹窗：承接在线歌单、官方排行榜、专辑、B 站多 P / 合集以及网易云播客节目单。
+ * 统一二级详情弹窗：
+ * - 承接在线歌单、官方排行榜、B 站多 P / 合集、网易云播客节目单、艺人 / UP 主主页与专辑详情页。
  */
 @ComponentV2
 export struct CatalogDetailSheet {
   @Param @Require store: PlayerStore;
   @Event onClose: () => void = () => {};
 
+  private sheetNavTitle(): string {
+    if (this.store.activePodcastShow !== undefined) { return '播客节目'; }
+    if (this.store.activeArtistProfile !== undefined) {
+      return this.store.activeArtistProfile.backend === 'bilibili' ? 'UP 主主页' : '艺人主页';
+    }
+    if (this.store.activeAlbumProfile !== undefined) { return '专辑详情'; }
+    return '曲目详情';
+  }
+
   private currentTracks(): TrackItem[] {
     if (this.store.activePodcastShow !== undefined) {
       return this.store.activePodcastEpisodes;
+    }
+    if (this.store.activeArtistProfile !== undefined) {
+      return this.store.activeArtistProfile.topTracks;
+    }
+    if (this.store.activeAlbumProfile !== undefined) {
+      return this.store.activeAlbumProfile.tracks;
     }
     return this.store.activeCatalogDetail?.tracks ?? [];
   }
@@ -29,6 +46,12 @@ export struct CatalogDetailSheet {
   private headerTitle(): string {
     if (this.store.activePodcastShow !== undefined) {
       return this.store.activePodcastShow.name;
+    }
+    if (this.store.activeArtistProfile !== undefined) {
+      return this.store.activeArtistProfile.name;
+    }
+    if (this.store.activeAlbumProfile !== undefined) {
+      return this.store.activeAlbumProfile.title;
     }
     return this.store.activeCatalogDetail?.title ?? '详情';
   }
@@ -39,12 +62,26 @@ export struct CatalogDetailSheet {
       const sub = show.formattedSubCount;
       return sub.length > 0 ? `${show.hostName} · ${sub}` : show.hostName;
     }
+    if (this.store.activeArtistProfile !== undefined) {
+      const p = this.store.activeArtistProfile;
+      return `热门 ${p.topTracks.length} 首 · ${p.albums.length} 张专辑`;
+    }
+    if (this.store.activeAlbumProfile !== undefined) {
+      const al = this.store.activeAlbumProfile;
+      return al.releaseDate.length > 0 ? `${al.artist} · ${al.releaseDate}` : al.artist;
+    }
     return this.store.activeCatalogDetail?.subtitle ?? '';
   }
 
   private headerArtwork(): string {
     if (this.store.activePodcastShow !== undefined) {
       return this.store.activePodcastShow.coverUrl;
+    }
+    if (this.store.activeArtistProfile !== undefined) {
+      return this.store.activeArtistProfile.avatarUrl;
+    }
+    if (this.store.activeAlbumProfile !== undefined) {
+      return this.store.activeAlbumProfile.artworkUrl;
     }
     return this.store.activeCatalogDetail?.artworkUrl ?? '';
   }
@@ -53,7 +90,17 @@ export struct CatalogDetailSheet {
     if (this.store.activePodcastShow !== undefined) {
       return this.store.activePodcastShow.description;
     }
+    if (this.store.activeArtistProfile !== undefined) {
+      return this.store.activeArtistProfile.bio;
+    }
+    if (this.store.activeAlbumProfile !== undefined) {
+      return this.store.activeAlbumProfile.description;
+    }
     return this.store.activeCatalogDetail?.description ?? '';
+  }
+
+  private isArtistMode(): boolean {
+    return this.store.activeArtistProfile !== undefined;
   }
 
   private addToFirstPlaylist(track: TrackItem): void {
@@ -71,7 +118,7 @@ export struct CatalogDetailSheet {
     Column() {
       // 顶栏
       Row({ space: 10 }) {
-        Text(this.store.activePodcastShow !== undefined ? '播客节目' : '曲目详情')
+        Text(this.sheetNavTitle())
           .fontSize(18)
           .fontWeight(FontWeight.Bold)
           .fontColor(LumiaTokens.TEXT_PRIMARY)
@@ -105,7 +152,11 @@ export struct CatalogDetailSheet {
         .width('100%')
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
-      } else if (this.store.detailError !== undefined && this.currentTracks().length === 0) {
+      } else if (
+        this.store.detailError !== undefined &&
+        this.currentTracks().length === 0 &&
+        (this.store.activeArtistProfile?.albums.length ?? 0) === 0
+      ) {
         Column({ space: 10 }) {
           Text(this.store.detailError)
             .fontSize(14)
@@ -125,7 +176,7 @@ export struct CatalogDetailSheet {
                 ArtworkThumbnail({
                   artworkUrl: this.headerArtwork(),
                   sizeVp: 92,
-                  radiusVp: LumiaTokens.RADIUS_ARTWORK_MD,
+                  radiusVp: this.isArtistMode() ? 46 : LumiaTokens.RADIUS_ARTWORK_MD,
                   isPodcast: this.store.activePodcastShow !== undefined
                 })
 
@@ -140,9 +191,18 @@ export struct CatalogDetailSheet {
                   if (this.headerSubtitle().length > 0) {
                     Text(this.headerSubtitle())
                       .fontSize(13)
-                      .fontColor(LumiaTokens.TEXT_SECONDARY)
+                      .fontColor(
+                        this.store.activeAlbumProfile !== undefined ? LumiaTokens.ACCENT : LumiaTokens.TEXT_SECONDARY
+                      )
                       .maxLines(1)
                       .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .onClick(() => {
+                        if (this.store.activeAlbumProfile !== undefined) {
+                          const al = this.store.activeAlbumProfile;
+                          HapticsManager.selection();
+                          void this.store.openArtistProfile(al.backend, al.artistId ?? '', al.artist);
+                        }
+                      })
                   }
 
                   Text(`共 ${this.currentTracks().length} 项`)
@@ -168,7 +228,7 @@ export struct CatalogDetailSheet {
               Scroll() {
                 Row({ space: 8 }) {
                   GlassCapsuleActionButton({
-                    label: '播放全部',
+                    label: this.isArtistMode() ? '播放热门' : '播放全部',
                     symbol: LumiaSymbols.PLAY_FILL,
                     primary: true,
                     onTap: () => {
@@ -211,7 +271,7 @@ export struct CatalogDetailSheet {
                         void this.store.togglePodcastSortOrder();
                       }
                     })
-                  } else {
+                  } else if (this.currentTracks().length > 0) {
                     GlassCapsuleActionButton({
                       label: '存为歌单',
                       symbol: LumiaSymbols.ADD_SONGLIST,
@@ -232,6 +292,69 @@ export struct CatalogDetailSheet {
             }
             .width('100%')
             .padding({ left: 16, right: 16, top: 4, bottom: 14 })
+          }
+
+          // 艺人 / UP 主主页：专辑 / 合集横向书架
+          if (
+            this.store.activeArtistProfile !== undefined &&
+            this.store.activeArtistProfile.albums.length > 0
+          ) {
+            ListItem() {
+              Column({ space: 8 }) {
+                Text(this.store.activeArtistProfile.backend === 'bilibili' ? '合集与作品' : '专辑')
+                  .fontSize(16)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(LumiaTokens.TEXT_PRIMARY)
+                  .padding({ left: 16, right: 16, top: 2 })
+
+                Scroll() {
+                  Row({ space: 12 }) {
+                    ForEach(
+                      this.store.activeArtistProfile.albums,
+                      (al: CatalogCard) => {
+                        Column({ space: 5 }) {
+                          ArtworkThumbnail({
+                            artworkUrl: al.artworkUrl,
+                            sizeVp: 112,
+                            radiusVp: LumiaTokens.RADIUS_ARTWORK_MD
+                          })
+                          Text(al.title)
+                            .fontSize(13)
+                            .fontWeight(600)
+                            .fontColor(LumiaTokens.TEXT_PRIMARY)
+                            .maxLines(1)
+                            .textOverflow({ overflow: TextOverflow.Ellipsis })
+                            .width(112)
+                          if (al.subtitle.length > 0) {
+                            Text(al.subtitle)
+                              .fontSize(11)
+                              .fontColor(LumiaTokens.TEXT_SECONDARY)
+                              .maxLines(1)
+                              .textOverflow({ overflow: TextOverflow.Ellipsis })
+                              .width(112)
+                          }
+                        }
+                        .alignItems(HorizontalAlign.Start)
+                        .onClick(() => {
+                          HapticsManager.selection();
+                          void this.store.openAlbumProfile(
+                            al.backend,
+                            al.id,
+                            al.title,
+                            this.store.activeArtistProfile?.name ?? ''
+                          );
+                        })
+                      },
+                      (al: CatalogCard) => `art_al_${al.backend}_${al.id}`
+                    )
+                  }
+                  .padding({ left: 16, right: 16, bottom: 10 })
+                }
+                .scrollable(ScrollDirection.Horizontal)
+                .scrollBar(BarState.Off)
+              }
+              .width('100%')
+            }
           }
 
           ForEach(

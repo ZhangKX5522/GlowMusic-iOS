@@ -83,14 +83,18 @@ void LumiaFluidStageRenderer::Resize(uint64_t width, uint64_t height) {
 
 void LumiaFluidStageRenderer::DetachWindow() {
     shutdownRequested_.store(true);
-    if (soloist_ != nullptr) {
-        OH_DisplaySoloist_Stop(soloist_);
-        OH_DisplaySoloist_Destroy(soloist_);
+    OH_DisplaySoloist* soloistToDestroy = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        soloistToDestroy = soloist_;
         soloist_ = nullptr;
+        nativeWindow_ = nullptr;
     }
-    std::lock_guard<std::mutex> lock(mutex_);
-    nativeWindow_ = nullptr;
-    ready_.store(false);
+    if (soloistToDestroy != nullptr) {
+        OH_DisplaySoloist_Stop(soloistToDestroy);
+        OH_DisplaySoloist_Destroy(soloistToDestroy);
+    }
+    ReleaseGlAndEgl();
 }
 
 void LumiaFluidStageRenderer::UpdateConfig(float scrim, float saturation, float contrast, float lyricsMode) {
@@ -140,6 +144,7 @@ void LumiaFluidStageRenderer::SetAudioLevels(float bass, float mid, float hi) {
 }
 
 void LumiaFluidStageRenderer::SetExpectedFrameRate(int32_t minFps, int32_t maxFps, int32_t expectedFps) {
+    std::lock_guard<std::mutex> lock(mutex_);
     if (soloist_ == nullptr) {
         return;
     }
@@ -339,16 +344,17 @@ bool LumiaFluidStageRenderer::EnsureEglInitialized() {
 void LumiaFluidStageRenderer::ReleaseGlAndEgl() {
     ready_.store(false);
     if (eglDisplay_ != EGL_NO_DISPLAY) {
-        if (eglContext_ != EGL_NO_CONTEXT) {
-            eglMakeCurrent(eglDisplay_, eglSurface_, eglSurface_, eglContext_);
-            DestroyOffscreenTargets();
-            if (srcArtTex_ != 0) { glDeleteTextures(1, &srcArtTex_); srcArtTex_ = 0; }
-            if (dstArtTex_ != 0) { glDeleteTextures(1, &dstArtTex_); dstArtTex_ = 0; }
-            if (progFluid_ != 0) { glDeleteProgram(progFluid_); progFluid_ = 0; }
-            if (progKawaseDown_ != 0) { glDeleteProgram(progKawaseDown_); progKawaseDown_ = 0; }
-            if (progKawaseUp_ != 0) { glDeleteProgram(progKawaseUp_); progKawaseUp_ = 0; }
-            if (progComposite_ != 0) { glDeleteProgram(progComposite_); progComposite_ = 0; }
-            if (vao_ != 0) { glDeleteVertexArrays(1, &vao_); vao_ = 0; }
+        if (eglContext_ != EGL_NO_CONTEXT && eglSurface_ != EGL_NO_SURFACE) {
+            if (eglMakeCurrent(eglDisplay_, eglSurface_, eglSurface_, eglContext_)) {
+                DestroyOffscreenTargets();
+                if (srcArtTex_ != 0) { glDeleteTextures(1, &srcArtTex_); srcArtTex_ = 0; }
+                if (dstArtTex_ != 0) { glDeleteTextures(1, &dstArtTex_); dstArtTex_ = 0; }
+                if (progFluid_ != 0) { glDeleteProgram(progFluid_); progFluid_ = 0; }
+                if (progKawaseDown_ != 0) { glDeleteProgram(progKawaseDown_); progKawaseDown_ = 0; }
+                if (progKawaseUp_ != 0) { glDeleteProgram(progKawaseUp_); progKawaseUp_ = 0; }
+                if (progComposite_ != 0) { glDeleteProgram(progComposite_); progComposite_ = 0; }
+                if (vao_ != 0) { glDeleteVertexArrays(1, &vao_); vao_ = 0; }
+            }
         }
         eglMakeCurrent(eglDisplay_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
         if (eglSurface_ != EGL_NO_SURFACE) {
@@ -359,9 +365,11 @@ void LumiaFluidStageRenderer::ReleaseGlAndEgl() {
             eglDestroyContext(eglDisplay_, eglContext_);
             eglContext_ = EGL_NO_CONTEXT;
         }
-        eglTerminate(eglDisplay_);
+        // Do NOT call eglTerminate(EGL_DEFAULT_DISPLAY), which is process-global and shared with ArkUI!
         eglDisplay_ = EGL_NO_DISPLAY;
     }
+    hasArtwork_ = false;
+    lastFrameNs_ = 0;
 }
 
 void LumiaFluidStageRenderer::UploadPendingArtworkLocked() {
@@ -514,7 +522,12 @@ void LumiaFluidStageRenderer::RenderFrame(long long timestampNs) {
     glUniform1f(glGetUniformLocation(progComposite_, "uLyricsMode"), currentLyricsMode_);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 
-    eglSwapBuffers(eglDisplay_, eglSurface_);
+    if (!eglSwapBuffers(eglDisplay_, eglSurface_)) {
+        EGLint err = eglGetError();
+        if (err == EGL_BAD_SURFACE || err == EGL_CONTEXT_LOST) {
+            ReleaseGlAndEgl();
+        }
+    }
 }
 
 } // namespace lumia

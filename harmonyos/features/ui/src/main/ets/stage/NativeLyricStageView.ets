@@ -67,6 +67,8 @@ export struct NativeLyricStageView {
   @Param scrubPosSec: number = 0;
   @Param topInsetVp: number = 96;
   @Param bottomInsetVp: number = 178;
+  @Param lyricsLeftInsetVp: number = 0;
+  @Param forceShowLyrics: boolean = false;
   @Event onSeekToLine: (timeSec: number) => void = () => {};
   @Event onTapEmptyStage: () => void = () => {};
 
@@ -130,9 +132,13 @@ export struct NativeLyricStageView {
     }
   }
 
+  private isLyricsVisible(): boolean {
+    return this.forceShowLyrics || this.store.playerLayout === PlayerLayout.LYRICS;
+  }
+
   private syncNativeConfigAndPalette(): void {
     const cfg = this.store.engineConfig;
-    const isLyrics = this.store.playerLayout === PlayerLayout.LYRICS;
+    const isLyrics = this.isLyricsVisible();
     const cfgSig = `${cfg.scrimStrength.toFixed(2)}|${cfg.bgSaturation.toFixed(2)}|${cfg.bgDepthContrast.toFixed(2)}|${isLyrics ? 1 : 0}`;
     if (cfgSig !== this.lastConfigSig) {
       this.lastConfigSig = cfgSig;
@@ -187,10 +193,32 @@ export struct NativeLyricStageView {
     const url = this.store.currentTrack?.artworkUrl ?? '';
     if (url === this.lastArtworkUrl) { return; }
     this.lastArtworkUrl = url;
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+    if (!url.startsWith('http://') && !url.startsWith('https://') && !url.startsWith('file://')) {
+      // 切换到内置演示曲或无封面曲目时，上传基于当前暗丝绒调色板的 4×4 过渡纹理以立即刷新 GPU 流体层
+      this.uploadPaletteGradientTexture();
       return;
     }
     void this.fetchAndUploadArtworkTexture(url);
+  }
+
+  private uploadPaletteGradientTexture(): void {
+    try {
+      const rgb12 = paletteHexToRgb12(this.store.activePalette.colors);
+      const rgba = new Uint8Array(4 * 4 * 4);
+      for (let y = 0; y < 4; y++) {
+        for (let x = 0; x < 4; x++) {
+          const ci = ((x < 2 ? 0 : 1) + (y < 2 ? 0 : 2)) * 3;
+          const idx = (y * 4 + x) * 4;
+          rgba[idx] = Math.round(rgb12[ci] * 255);
+          rgba[idx + 1] = Math.round(rgb12[ci + 1] * 255);
+          rgba[idx + 2] = Math.round(rgb12[ci + 2] * 255);
+          rgba[idx + 3] = 255;
+        }
+      }
+      lumiaStageNative.updateStageArtwork(this.surfaceId, 4, 4, rgba.buffer, false);
+    } catch {
+      // ignore
+    }
   }
 
   private async fetchAndUploadArtworkTexture(url: string): Promise<void> {
@@ -436,7 +464,7 @@ export struct NativeLyricStageView {
       // ignore
     }
 
-    if (this.store.playerLayout !== PlayerLayout.LYRICS) {
+    if (!this.isLyricsVisible()) {
       return;
     }
 
@@ -763,7 +791,7 @@ export struct NativeLyricStageView {
       }
 
       // 顶层：120Hz displaySync 逐字扫光与级联弹簧歌词舞台
-      if (this.store.playerLayout === PlayerLayout.LYRICS) {
+      if (this.isLyricsVisible()) {
         Column() {
           Canvas(this.canvasCtx)
             .width('100%')
@@ -813,7 +841,7 @@ export struct NativeLyricStageView {
         }
         .width('100%')
         .height('100%')
-        .padding({ top: this.topInsetVp, bottom: this.bottomInsetVp })
+        .padding({ left: this.lyricsLeftInsetVp, top: this.topInsetVp, bottom: this.bottomInsetVp })
       }
     }
     .width('100%')

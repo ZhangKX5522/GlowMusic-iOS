@@ -611,8 +611,12 @@ export class WiFiTransferServer {
     const clients = Array.from(this.activeClients.values());
     this.activeClients.clear();
     for (let i = 0; i < clients.length; i++) {
-      const closePromise: Promise<void> = clients[i].close();
-      try { await closePromise; } catch { /* ignore */ }
+      try {
+        const closePromise: Promise<void> = clients[i].close();
+        await closePromise;
+      } catch {
+        // ignore client close errors
+      }
     }
 
     if (this.tcpServer !== undefined) {
@@ -620,8 +624,12 @@ export class WiFiTransferServer {
       this.tcpServer = undefined;
       try { srv.off('connect'); } catch { /* ignore */ }
       try { srv.off('error'); } catch { /* ignore */ }
-      const srvClosePromise: Promise<void> = srv.close();
-      try { await srvClosePromise; } catch { /* ignore */ }
+      try {
+        const srvClosePromise: Promise<void> = srv.close();
+        await srvClosePromise;
+      } catch {
+        // ignore server close errors
+      }
     }
 
     this.isRunning = false;

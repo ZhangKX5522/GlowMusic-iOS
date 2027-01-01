@@ -12,7 +12,9 @@ import { PodcastHomeSection, PodcastShow } from '../models/PodcastModels';
 import { AudioSourcePolicy, AudioSourcePolicyData, SyncPlatform } from '../models/SourcePolicy';
 import {
   AlbumPalette,
+  AlbumProfile,
   AppTab,
+  ArtistProfile,
   BilibiliQuality,
   CatalogCard,
   CatalogDetail,
@@ -90,6 +92,11 @@ export interface PlayTrackOptions {
 export interface ChineseScriptToggleAction {
   title: string;
   targetMode: ChineseScriptMode;
+}
+
+interface CachedProfileEntry<T> {
+  value: T;
+  fetchedAtMs: number;
 }
 
 interface SettingsSnapshotData {
@@ -263,8 +270,10 @@ export class PlayerStore {
   @Trace searchPodcastEpisodes: TrackItem[] = [];
   @Trace searchError: string | undefined = undefined;
 
-  // 二级详情弹窗（歌单 / 榜单 / 专辑 / B 站多 P / 播客剧集）
+  // 二级详情弹窗（歌单 / 榜单 / 专辑 / 艺人 / B 站多 P / 播客剧集）
   @Trace activeCatalogDetail: CatalogDetail | undefined = undefined;
+  @Trace activeArtistProfile: ArtistProfile | undefined = undefined;
+  @Trace activeAlbumProfile: AlbumProfile | undefined = undefined;
   @Trace activePodcastShow: PodcastShow | undefined = undefined;
   @Trace activePodcastEpisodes: TrackItem[] = [];
   @Trace activePodcastAscending: boolean = false;
@@ -314,6 +323,9 @@ export class PlayerStore {
   private readonly trackLyricPrefs: Map<string, LyricSourcePref> = new Map();
   private readonly trackChineseModes: Map<string, ChineseScriptMode> = new Map();
   private readonly manualGlowByTrack: Map<string, ManualGlowMark[]> = new Map();
+  private readonly artistProfileCache: Map<string, CachedProfileEntry<ArtistProfile>> = new Map();
+  private readonly albumProfileCache: Map<string, CachedProfileEntry<AlbumProfile>> = new Map();
+  private detailSessionId: number = 0;
 
   constructor(
     storageDir: string,
@@ -758,8 +770,20 @@ export class PlayerStore {
       return;
     }
 
+    if (card.kind.includes('artist') || card.kind === 'bili-up') {
+      await this.openArtistProfile(card.backend, card.id, card.title);
+      return;
+    }
+    if (card.kind.includes('album')) {
+      await this.openAlbumProfile(card.backend, card.id, card.title, card.subtitle);
+      return;
+    }
+
+    const reqId = ++this.detailSessionId;
     this.activePodcastShow = undefined;
     this.activePodcastEpisodes = [];
+    this.activeArtistProfile = undefined;
+    this.activeAlbumProfile = undefined;
     this.activeCatalogDetail = undefined;
     this.detailError = undefined;
     this.isLoadingDetail = true;
@@ -772,16 +796,132 @@ export class PlayerStore {
         card.title,
         this.storefront
       );
-      this.activeCatalogDetail = detail;
+      if (reqId === this.detailSessionId) {
+        this.activeCatalogDetail = detail;
+      }
     } catch (err) {
-      this.detailError = err instanceof Error ? err.message : '加载详情失败';
+      if (reqId === this.detailSessionId) {
+        this.detailError = err instanceof Error ? err.message : '加载详情失败';
+      }
     } finally {
+      if (reqId === this.detailSessionId) {
+        this.isLoadingDetail = false;
+      }
+    }
+  }
+
+  async openArtistProfile(backend: string, artistId: string, nameHint: string): Promise<void> {
+    const cleanBackend = backend.trim().length > 0 ? backend.trim().toLowerCase() : 'netease';
+    const cleanId = artistId.trim();
+    const cleanName = nameHint.trim();
+    const cacheKey = `${cleanBackend}::${cleanId.length > 0 ? cleanId : cleanName.toLowerCase()}`;
+    const reqId = ++this.detailSessionId;
+
+    this.activeCatalogDetail = undefined;
+    this.activePodcastShow = undefined;
+    this.activePodcastEpisodes = [];
+    this.activeAlbumProfile = undefined;
+    this.detailError = undefined;
+    this.isDetailSheetOpen = true;
+
+    const cached = this.artistProfileCache.get(cacheKey);
+    const now = Date.now();
+    if (cached !== undefined && now - cached.fetchedAtMs < 5 * 60 * 1000) {
+      this.artistProfileCache.delete(cacheKey);
+      this.artistProfileCache.set(cacheKey, cached);
+      this.activeArtistProfile = cached.value;
       this.isLoadingDetail = false;
+      return;
+    }
+
+    this.activeArtistProfile = undefined;
+    this.isLoadingDetail = true;
+    try {
+      const profile = await this.musicHub.fetchArtistProfile(cleanBackend, cleanId, cleanName, this.storefront);
+      if (reqId !== this.detailSessionId) { return; }
+      this.activeArtistProfile = profile;
+      this.putLruProfile(this.artistProfileCache, cacheKey, profile);
+    } catch (err) {
+      if (reqId === this.detailSessionId) {
+        this.detailError = err instanceof Error ? err.message : '加载艺人主页失败';
+      }
+    } finally {
+      if (reqId === this.detailSessionId) {
+        this.isLoadingDetail = false;
+      }
+    }
+  }
+
+  async openAlbumProfile(
+    backend: string,
+    albumId: string,
+    titleHint: string,
+    artistHint: string = ''
+  ): Promise<void> {
+    const cleanBackend = backend.trim().length > 0 ? backend.trim().toLowerCase() : 'netease';
+    const cleanId = albumId.trim();
+    const cleanTitle = titleHint.trim();
+    const cacheKey = `${cleanBackend}::${cleanId.length > 0 ? cleanId : cleanTitle.toLowerCase()}`;
+    const reqId = ++this.detailSessionId;
+
+    this.activeCatalogDetail = undefined;
+    this.activePodcastShow = undefined;
+    this.activePodcastEpisodes = [];
+    this.activeArtistProfile = undefined;
+    this.detailError = undefined;
+    this.isDetailSheetOpen = true;
+
+    const cached = this.albumProfileCache.get(cacheKey);
+    const now = Date.now();
+    if (cached !== undefined && now - cached.fetchedAtMs < 5 * 60 * 1000) {
+      this.albumProfileCache.delete(cacheKey);
+      this.albumProfileCache.set(cacheKey, cached);
+      this.activeAlbumProfile = cached.value;
+      this.isLoadingDetail = false;
+      return;
+    }
+
+    this.activeAlbumProfile = undefined;
+    this.isLoadingDetail = true;
+    try {
+      const profile = await this.musicHub.fetchAlbumProfile(
+        cleanBackend,
+        cleanId,
+        cleanTitle,
+        artistHint,
+        this.storefront
+      );
+      if (reqId !== this.detailSessionId) { return; }
+      this.activeAlbumProfile = profile;
+      this.putLruProfile(this.albumProfileCache, cacheKey, profile);
+    } catch (err) {
+      if (reqId === this.detailSessionId) {
+        this.detailError = err instanceof Error ? err.message : '加载专辑详情失败';
+      }
+    } finally {
+      if (reqId === this.detailSessionId) {
+        this.isLoadingDetail = false;
+      }
+    }
+  }
+
+  private putLruProfile<T>(map: Map<string, CachedProfileEntry<T>>, key: string, value: T): void {
+    map.delete(key);
+    map.set(key, { value, fetchedAtMs: Date.now() });
+    if (map.size > 24) {
+      const iter = map.keys();
+      const first = iter.next();
+      if (!first.done) {
+        map.delete(first.value);
+      }
     }
   }
 
   async openPodcastShow(show: PodcastShow, ascending: boolean = false): Promise<void> {
+    const reqId = ++this.detailSessionId;
     this.activeCatalogDetail = undefined;
+    this.activeArtistProfile = undefined;
+    this.activeAlbumProfile = undefined;
     this.activePodcastShow = show;
     this.activePodcastEpisodes = [];
     this.activePodcastAscending = ascending;
@@ -795,13 +935,18 @@ export class PlayerStore {
         this.musicHub.fetchPodcastShowDetail(show.id).catch(() => show),
         this.musicHub.fetchPodcastEpisodes(show.id, 50, 0, ascending)
       ]);
+      if (reqId !== this.detailSessionId) { return; }
       this.activePodcastShow = res[0];
       this.activePodcastEpisodes = res[1].episodes;
       this.activePodcastHasMore = res[1].hasMore;
     } catch (err) {
-      this.detailError = err instanceof Error ? err.message : '加载播客剧集失败';
+      if (reqId === this.detailSessionId) {
+        this.detailError = err instanceof Error ? err.message : '加载播客剧集失败';
+      }
     } finally {
-      this.isLoadingDetail = false;
+      if (reqId === this.detailSessionId) {
+        this.isLoadingDetail = false;
+      }
     }
   }
 
@@ -950,69 +1095,78 @@ export class PlayerStore {
     rate: number
   ): Promise<void> {
     this.playbackStatus = AudioPlaybackState.LOADING;
-    let resolved = await this.musicHub.resolveTrackStream(track, {
-      neteaseQuality: this.neteaseQuality,
-      qqQuality: this.qqQuality,
-      kugouQuality: this.kugouQuality,
-      bilibiliQuality: this.bilibiliQuality,
-      allowFallback: true,
-      enabledBackends: this.sourcePolicy.enabledPlaybackBackends
-    });
-    if (sessionId !== this.playbackSessionId) { return; }
-
-    // 若原生直连未拿到流且用户配置了电脑桥接服务，则优雅回退至 Bridge
-    if (resolved === undefined && this.bridgeHost.length > 0) {
-      const bridge = new BridgeAPIClient(this.bridgeHost);
-      const bridged = await bridge.resolveTrackStream(track, true);
+    try {
+      let resolved = await this.musicHub.resolveTrackStream(track, {
+        neteaseQuality: this.neteaseQuality,
+        qqQuality: this.qqQuality,
+        kugouQuality: this.kugouQuality,
+        bilibiliQuality: this.bilibiliQuality,
+        allowFallback: true,
+        enabledBackends: this.sourcePolicy.enabledPlaybackBackends
+      });
       if (sessionId !== this.playbackSessionId) { return; }
-      if (bridged !== undefined) {
-        resolved = {
-          url: bridged.url,
-          backupUrls: bridged.backupUrls,
-          ext: bridged.ext,
-          mimeType: bridged.mimeType,
-          qualityLabel: bridged.qualityLabel,
-          bitrateKbps: bridged.bitrateKbps,
-          isTrial: bridged.isTrial,
-          headers: bridged.headers,
-          fallbackUsed: true,
-          fallbackReason: '已通过电脑桥接服务解析音轨'
-        };
-      }
-    }
 
-    if (resolved === undefined) {
-      if (track.previewUrl !== undefined && track.previewUrl.length > 0) {
-        this.currentQualityBadge = '试听';
-        await this.audio.loadStreamUrl({
-          url: track.previewUrl,
-          expectedDurationSec: this.durationSec,
-          initialPositionSec: initialPos,
-          autoPlay,
-          playbackRate: rate
-        });
+      // 若原生直连未拿到流且用户配置了电脑桥接服务，则优雅回退至 Bridge
+      if (resolved === undefined && this.bridgeHost.length > 0) {
+        const bridge = new BridgeAPIClient(this.bridgeHost);
+        const bridged = await bridge.resolveTrackStream(track, true);
+        if (sessionId !== this.playbackSessionId) { return; }
+        if (bridged !== undefined) {
+          resolved = {
+            url: bridged.url,
+            backupUrls: bridged.backupUrls,
+            ext: bridged.ext,
+            mimeType: bridged.mimeType,
+            qualityLabel: bridged.qualityLabel,
+            bitrateKbps: bridged.bitrateKbps,
+            isTrial: bridged.isTrial,
+            headers: bridged.headers,
+            fallbackUsed: true,
+            fallbackReason: '已通过电脑桥接服务解析音轨'
+          };
+        }
+      }
+
+      if (resolved === undefined) {
+        if (track.previewUrl !== undefined && track.previewUrl.length > 0) {
+          this.currentQualityBadge = '试听';
+          await this.audio.loadStreamUrl({
+            url: track.previewUrl,
+            expectedDurationSec: this.durationSec,
+            initialPositionSec: initialPos,
+            autoPlay,
+            playbackRate: rate
+          });
+          return;
+        }
+        this.isPlaying = false;
+        this.playbackStatus = AudioPlaybackState.FAILED;
+        this.showTransientBanner('未能获取到有效音频直链（可能需要登录或受版权限制）');
+        this.syncAVSessionState();
         return;
       }
+
+      this.currentQualityBadge = resolved.qualityLabel;
+      if (resolved.fallbackReason !== undefined && resolved.fallbackReason.length > 0) {
+        this.showTransientBanner(resolved.fallbackReason);
+      }
+      await this.audio.loadStreamUrl({
+        url: resolved.url,
+        headers: resolved.headers,
+        backupUrls: resolved.backupUrls,
+        expectedDurationSec: this.durationSec,
+        initialPositionSec: initialPos,
+        autoPlay,
+        playbackRate: rate
+      });
+    } catch (err) {
+      if (sessionId !== this.playbackSessionId) { return; }
       this.isPlaying = false;
       this.playbackStatus = AudioPlaybackState.FAILED;
-      this.showTransientBanner('未能获取到有效音频直链（可能需要登录或受版权限制）');
+      const msg = err instanceof Error ? err.message : '网络请求异常';
+      this.showTransientBanner(`播放解析失败：${msg}`);
       this.syncAVSessionState();
-      return;
     }
-
-    this.currentQualityBadge = resolved.qualityLabel;
-    if (resolved.fallbackReason !== undefined && resolved.fallbackReason.length > 0) {
-      this.showTransientBanner(resolved.fallbackReason);
-    }
-    await this.audio.loadStreamUrl({
-      url: resolved.url,
-      headers: resolved.headers,
-      backupUrls: resolved.backupUrls,
-      expectedDurationSec: this.durationSec,
-      initialPositionSec: initialPos,
-      autoPlay,
-      playbackRate: rate
-    });
   }
 
   togglePlayPause(explicitPlaying?: boolean): void {

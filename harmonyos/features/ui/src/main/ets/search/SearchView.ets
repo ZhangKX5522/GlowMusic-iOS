@@ -40,6 +40,14 @@ export struct SearchView {
     return list;
   }
 
+  private effectiveScope(): string {
+    const scopes = this.availableScopes();
+    if (scopes.includes(this.selectedScope)) {
+      return this.selectedScope;
+    }
+    return scopes.length > 0 ? scopes[0] : SearchSourceFilter.NETEASE;
+  }
+
   private scopeLabel(scope: string): string {
     if (scope === 'podcast') { return '播客'; }
     return getSearchSourceLabel(scope as SearchSourceFilter);
@@ -51,7 +59,9 @@ export struct SearchView {
       this.store.clearSearchResults();
       return;
     }
-    void this.store.performLiveSearch(trimmed, this.selectedScope);
+    const scope = this.effectiveScope();
+    this.selectedScope = scope;
+    void this.store.performLiveSearch(trimmed, scope);
   }
 
   private addTrackToFirstPlaylist(track: TrackItem): void {
@@ -148,7 +158,7 @@ export struct SearchView {
             (scope: string) => {
               GlassFilterChip({
                 label: this.scopeLabel(scope),
-                selected: this.selectedScope === scope,
+                selected: this.effectiveScope() === scope,
                 onTap: () => {
                   this.selectedScope = scope;
                   if (this.queryText.trim().length > 0) {
@@ -255,7 +265,7 @@ export struct SearchView {
             }
           }
 
-          if (this.selectedScope === 'podcast') {
+          if (this.effectiveScope() === 'podcast') {
             if (this.store.searchPodcastShows.length > 0) {
               ListItem() {
                 Column({ space: 8 }) {
@@ -333,6 +343,51 @@ export struct SearchView {
               (ep: TrackItem, idx: number) => `pod_ep_${ep.canonicalKey}_${idx}`
             )
           } else {
+            if (this.store.searchArtists.length > 0) {
+              ListItem() {
+                Column({ space: 8 }) {
+                  Text('艺人 / UP 主')
+                    .fontSize(16)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(LumiaTokens.TEXT_PRIMARY)
+                    .padding({ left: 16, right: 16, top: 6 })
+                  Scroll() {
+                    Row({ space: 14 }) {
+                      ForEach(
+                        this.store.searchArtists,
+                        (artist: CatalogCard) => {
+                          Column({ space: 5 }) {
+                            ArtworkThumbnail({
+                              artworkUrl: artist.artworkUrl,
+                              sizeVp: 74,
+                              radiusVp: 37
+                            })
+                            Text(artist.title)
+                              .fontSize(12)
+                              .fontWeight(600)
+                              .fontColor(LumiaTokens.TEXT_PRIMARY)
+                              .maxLines(1)
+                              .textOverflow({ overflow: TextOverflow.Ellipsis })
+                              .textAlign(TextAlign.Center)
+                              .width(78)
+                          }
+                          .alignItems(HorizontalAlign.Center)
+                          .onClick(() => {
+                            HapticsManager.selection();
+                            void this.store.openArtistProfile(artist.backend, artist.id, artist.title);
+                          })
+                        },
+                        (artist: CatalogCard) => `sart_${artist.backend}_${artist.id}`
+                      )
+                    }
+                    .padding({ left: 16, right: 16, bottom: 8 })
+                  }
+                  .scrollable(ScrollDirection.Horizontal)
+                  .scrollBar(BarState.Off)
+                }
+              }
+            }
+
             if (this.store.searchPlaylists.length > 0) {
               ListItem() {
                 Column({ space: 8 }) {

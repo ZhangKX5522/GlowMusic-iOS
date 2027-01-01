@@ -44,7 +44,11 @@ export class RcpHttpTransport implements HttpTransport {
 
   private static getSession(): rcp.Session {
     if (RcpHttpTransport.sharedSession === undefined) {
-      RcpHttpTransport.sharedSession = rcp.createSession();
+      try {
+        RcpHttpTransport.sharedSession = rcp.createSession();
+      } catch (err) {
+        throw (err instanceof Error ? err : new Error(String(err)));
+      }
     }
     return RcpHttpTransport.sharedSession;
   }
@@ -81,7 +85,12 @@ export class RcpHttpTransport implements HttpTransport {
     );
 
     const session = RcpHttpTransport.getSession();
-    const resp = await session.fetch(req);
+    let resp: rcp.Response;
+    try {
+      resp = await session.fetch(req);
+    } catch (err) {
+      throw (err instanceof Error ? err : new Error(String(err)));
+    }
     let bodyText = '';
     let bodyBytes: Uint8Array | undefined = undefined;
     if (resp.body !== undefined) {

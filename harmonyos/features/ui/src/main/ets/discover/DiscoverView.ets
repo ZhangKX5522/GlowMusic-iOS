@@ -47,6 +47,14 @@ export struct DiscoverView {
     return keys;
   }
 
+  private effectiveFilterKey(): string {
+    const keys = this.filterKeys();
+    if (keys.includes(this.selectedFilterKey)) {
+      return this.selectedFilterKey;
+    }
+    return keys.length > 0 ? keys[0] : 'music';
+  }
+
   private filterLabel(key: string): string {
     if (key === 'music') { return '音乐'; }
     if (key === 'podcast') { return '播客'; }
@@ -202,7 +210,7 @@ export struct DiscoverView {
               (key: string) => {
                 GlassFilterChip({
                   label: this.filterLabel(key),
-                  selected: this.selectedFilterKey === key,
+                  selected: this.effectiveFilterKey() === key,
                   onTap: () => {
                     this.selectedFilterKey = key;
                     void this.store.loadDiscoverFeed(key, true);
@@ -232,7 +240,7 @@ export struct DiscoverView {
           .padding({ left: 16, right: 16 })
         }
 
-        if (this.selectedFilterKey === 'podcast') {
+        if (this.effectiveFilterKey() === 'podcast') {
           // 实时网易云播客发现
           ForEach(
             this.store.discoverPodcastSections,

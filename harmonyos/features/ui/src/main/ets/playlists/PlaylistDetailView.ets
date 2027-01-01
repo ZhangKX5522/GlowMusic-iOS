@@ -283,12 +283,12 @@ export struct PlaylistDetailView {
                       this.store.playlists.activePlaylistId === this.playlistId &&
                       this.store.currentTrack?.canonicalKey === track.canonicalKey,
                     isPlaying: this.store.isPlaying,
-                    isFavorite: this.store.library.isFavorite(track),
+                    isFavorite: this.store.isTrackLiked(track),
                     onPlay: () => {
                       this.store.playTrackInPlaylist(this.playlistId, idx, false, false);
                     },
                     onToggleFavorite: () => {
-                      this.store.library.toggleFavorite(track);
+                      this.store.toggleFavorite(track);
                     },
                     onMoreMenu: () => {
                       this.store.playTrackInPlaylist(this.playlistId, idx, true, true);
