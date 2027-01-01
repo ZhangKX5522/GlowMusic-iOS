@@ -1,10 +1,13 @@
 # Lumia
 
+> **官方网站**：[https://zhangkx5522.github.io/Lumia/](https://zhangkx5522.github.io/Lumia/)
+
 面向 **iOS 26+ / iPadOS** 与 **HarmonyOS 6+ / API 23–26** 原生打造的本地核心音乐与播客播放器。双端均采用各自平台的纯原生架构（iOS：Swift / SwiftUI / Metal / WidgetKit；HarmonyOS：ArkTS / ArkUI V2 / Stage Model / HarmonyOS Kits），视觉审美、信息架构与数据模型 1:1 对标并互通。
 
 ## 仓库目录结构
 
 ```text
+├── docs/                        # Lumia 官方网站静态源码（GitHub Pages 自动托管）
 ├── ios/                         # Lumia iOS v4.5.0 原生工程（SwiftUI + 120Hz Metal + 灵动岛）
 │   ├── Lumia.xcodeproj          # Xcode 工程（主 App + Widget 扩展 + 单元测试）
 │   ├── Lumia/                   # 主工程源码（Models / Services / Stage / Views）

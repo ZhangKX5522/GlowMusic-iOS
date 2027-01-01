@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lumia — 纯粹原生音乐与播客播放器</title>
+  <meta name="description" content="Lumia 是面向 iOS 与 HarmonyOS 打造的纯原生音乐与播客播放器：多音源按需管理、零广告、零推送、零信息收集、120Hz 原生 GPU 逐字歌词舞台与本地优先液态玻璃界面。">
+  <meta property="og:title" content="Lumia — 纯粹原生音乐与播客播放器">
+  <meta property="og:description" content="多音源按需管理 · 零广告零推送零追踪 · 120Hz 原生逐字歌词舞台 · iOS 与 HarmonyOS 双端原生。">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/png" href="assets/lumia-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Global Navigation (44px, True Black) -->
+  <header class="global-nav" role="banner">
+    <div class="global-nav-inner">
+      <a class="global-brand" href="#top" aria-label="Lumia 首页">
+        <img src="assets/lumia-icon.png" alt="Lumia" width="18" height="18">
+        <span>Lumia</span>
+      </a>
+
+      <nav aria-label="全局导航">
+        <ul class="global-links">
+          <li><a href="#privacy">隐私与纯净</a></li>
+          <li><a href="#lyrics">逐字舞台</a></li>
+          <li><a href="#sources">多音源管理</a></li>
+          <li><a href="#design">界面审美</a></li>
+          <li><a href="#capabilities">核心特性</a></li>
+          <li><a href="#platforms">双端原生</a></li>
+        </ul>
+      </nav>
+
+      <div class="global-actions">
+        <a class="global-gh-link" href="https://github.com/ZhangKX5522/Lumia" target="_blank" rel="noopener">
+          <span>GitHub</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+        <button class="nav-menu-btn" id="mobileMenuBtn" type="button" aria-label="打开菜单" aria-expanded="false">
+          <svg width="18" height="14" viewBox="0 0 18 14" fill="none" aria-hidden="true">
+            <rect y="1" width="18" height="1.5" rx="0.75" fill="currentColor"></rect>
+            <rect y="6.25" width="18" height="1.5" rx="0.75" fill="currentColor"></rect>
+            <rect y="11.5" width="18" height="1.5" rx="0.75" fill="currentColor"></rect>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Nav Drawer -->
+  <div class="mobile-nav-drawer" id="mobileNavDrawer" aria-hidden="true">
+    <ul>
+      <li><a href="#privacy">隐私与纯净</a></li>
+      <li><a href="#lyrics">120Hz 逐字舞台</a></li>
+      <li><a href="#sources">多音源管理</a></li>
+      <li><a href="#design">界面审美</a></li>
+      <li><a href="#capabilities">核心特性</a></li>
+      <li><a href="#platforms">下载与双端原生</a></li>
+      <li><a href="https://github.com/ZhangKX5522/Lumia" target="_blank" rel="noopener">GitHub 源码仓库</a></li>
+    </ul>
+  </div>
+
+  <!-- Sub-Nav Frosted Sticky Bar (52px, Frosted Parchment) -->
+  <div class="sub-nav-frosted" role="navigation" aria-label="页面章节导航">
+    <div class="sub-nav-inner">
+      <a class="sub-nav-title" href="#top">Lumia</a>
+      <div class="sub-nav-right">
+        <div class="sub-nav-links" id="subNavLinks">
+          <a href="#privacy">隐私</a>
+          <a href="#lyrics">逐字歌词</a>
+          <a href="#sources">多音源</a>
+          <a href="#design">设计</a>
+          <a href="#platforms">双端</a>
+        </div>
+        <a class="btn-subnav-cta" href="#platforms">获取 v4.5.0</a>
+      </div>
+    </div>
+  </div>
+
+  <main id="top">
+    <!-- ================================================================
+         Tile 1: Hero Gallery (Pure White #ffffff)
+         ================================================================ -->
+    <section class="tile tile-light hero-tile" aria-label="Lumia 概览">
+      <div class="container-wide">
+        <div class="tile-header reveal">
+          <div class="hero-icon-wrap">
+            <img src="assets/lumia-icon.png" alt="Lumia App 图标" width="68" height="68">
+          </div>
+          <h1 class="t-hero-display">Lumia</h1>
+          <p class="t-lead" style="margin-top: 14px;">音乐，回归纯粹与克制。</p>
+          <p class="hero-caption-line">
+            零广告 · 零推送 · 零个人信息收集 · 120Hz 原生逐字歌词舞台
+          </p>
+          <div class="cta-row">
+            <a class="btn-primary" href="#platforms">下载 v4.5.0</a>
+            <a class="btn-secondary-pill" href="#lyrics">体验逐字舞台</a>
+          </div>
+        </div>
+
+        <div class="hero-triptych" aria-label="iPhone 17 实机界面一览">
+          <figure class="hero-device hero-device-side reveal reveal-delay-1" data-parallax="18" style="margin: 0;">
+            <div class="iphone-frame" style="width: 100%;">
+              <div class="iphone-screen">
+                <div class="iphone-dynamic-island"></div>
+                <img src="assets/shot-library.jpg" alt="Lumia 资料库首屏与液态玻璃底栏实机图" width="840" height="1826">
+              </div>
+            </div>
+            <figcaption class="hero-device-caption">本地优先资料库 · 液态玻璃</figcaption>
+          </figure>
+
+          <figure class="hero-device hero-device-center reveal" data-parallax="-12" style="margin: 0;">
+            <div class="iphone-frame" style="width: 100%;">
+              <div class="iphone-screen">
+                <div class="iphone-dynamic-island"></div>
+                <img src="assets/shot-lyrics.jpg" alt="Lumia 120Hz Metal 逐字歌词舞台实机图" width="840" height="1826">
+              </div>
+            </div>
+            <figcaption class="hero-device-caption">120Hz 原生 GPU 逐字歌词舞台</figcaption>
+          </figure>
+
+          <figure class="hero-device hero-device-side reveal reveal-delay-2" data-parallax="18" style="margin: 0;">
+            <div class="iphone-frame" style="width: 100%;">
+              <div class="iphone-screen">
+                <div class="iphone-dynamic-island"></div>
+                <img src="assets/shot-playlists.jpg" alt="Lumia 多播放列表独立断点记忆实机图" width="840" height="1826">
+              </div>
+            </div>
+            <figcaption class="hero-device-caption">多播放列表独立精确断点</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         Tile 2: Privacy Manifesto (Near-Black Tile 1 #272729)
+         ================================================================ -->
+    <section class="tile tile-dark" id="privacy" aria-labelledby="privacy-heading">
+      <div class="container-editorial">
+        <div class="tile-header reveal">
+          <p class="tile-eyebrow">隐私与纯净</p>
+          <h2 class="t-display-lg" id="privacy-heading">没有广告。没有推送。没有窥探。</h2>
+          <p class="t-lead-airy tile-subcopy" style="margin-top: 18px;">
+            一款播放器不该替你决定听什么，也不该记录你何时入睡。Lumia 将一切数据留在本机，只把声音与安静还给你。
+          </p>
+        </div>
+
+        <div class="privacy-metrics reveal reveal-delay-1">
+          <div class="privacy-metric-item">
+            <div class="metric-number">0</div>
+            <div class="metric-title">广告与开屏干扰</div>
+            <p class="metric-desc">无开屏倒计时、无信息流插播、无会员催促弹窗，点开即见你的音乐。</p>
+          </div>
+          <div class="privacy-metric-item">
+            <div class="metric-number">0</div>
+            <div class="metric-title">营销通知与推送</div>
+            <p class="metric-desc">不申请推送权限，绝不在锁屏打扰你的专注时刻，仅保留主动触发的下载实时进度。</p>
+          </div>
+          <div class="privacy-metric-item">
+            <div class="metric-number">0</div>
+            <div class="metric-title">遥测与行为收集</div>
+            <p class="metric-desc">不集成任何统计或分析 SDK，不建自托管中转服务器，听歌历史与收藏仅存于本地沙盒。</p>
+          </div>
+        </div>
+
+        <div class="privacy-pledge-list reveal reveal-delay-2">
+          <div class="pledge-row">
+            <span class="pledge-dot" aria-hidden="true"></span>
+            <div>
+              <p class="t-body-strong" style="color: #ffffff;">硬件级凭据隔离</p>
+              <p class="t-caption tile-subcopy" style="margin-top: 4px;">
+                可选平台登录态仅存储于 iOS Keychain 与 HarmonyOS AssetStore 硬件安全区，支持随时一键清空。
+              </p>
+            </div>
+          </div>
+          <div class="pledge-row">
+            <span class="pledge-dot" aria-hidden="true"></span>
+            <div>
+              <p class="t-body-strong" style="color: #ffffff;">纯端侧直连 · 代码开源可审计</p>
+              <p class="t-caption tile-subcopy" style="margin-top: 4px;">
+                iOS 与 HarmonyOS 双端核心源码全部以 MIT 协议公开，任何网络请求均可逐行检视。
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="cta-row reveal">
+          <a class="link-inline-dark" href="https://github.com/ZhangKX5522/Lumia" target="_blank" rel="noopener">
+            <span>前往 GitHub 审阅全部源码</span>
+            <span aria-hidden="true">›</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         Tile 3: 120Hz Native GPU Lyrics Stage (Pure Black #000000)
+         ================================================================ -->
+    <section class="tile tile-black" id="lyrics" aria-labelledby="lyrics-heading">
+      <div class="container-wide">
+        <div class="tile-header reveal">
+          <p class="tile-eyebrow">120Hz 原生渲染引擎</p>
+          <h2 class="t-display-lg" id="lyrics-heading">让每一拍呼吸，都有光影轮廓。</h2>
+          <p class="t-lead tile-subcopy" style="margin-top: 14px;">
+            Metal 与 C++20 OpenGL ES 3.0 原生绘制，四层封面流体、羽化扫光与 5pt 紧致外光浑然一体。
+          </p>
+        </div>
+
+        <div class="lyrics-stage-grid reveal reveal-delay-1">
+          <!-- Interactive Live Stage Canvas -->
+          <div class="live-stage-shell">
+            <div class="live-stage-topbar">
+              <div class="live-track-pills" id="stageTrackSwitcher" role="tablist" aria-label="切换演示氛围">
+                <button class="stage-ctrl-btn active" type="button" data-track="0" role="tab" aria-selected="true">星海微光</button>
+                <button class="stage-ctrl-btn" type="button" data-track="1" role="tab" aria-selected="false">落日长廊</button>
+                <button class="stage-ctrl-btn" type="button" data-track="2" role="tab" aria-selected="false">静夜前奏</button>
+              </div>
+              <button class="stage-ctrl-btn active" id="stageTransToggle" type="button" aria-pressed="true">译</button>
+            </div>
+
+            <div class="live-canvas-wrap">
+              <canvas id="lumiaLiveCanvas" aria-label="Lumia 逐字歌词实时渲染预览"></canvas>
+            </div>
+
+            <div class="live-stage-controls">
+              <div class="live-scrubber-row">
+                <span class="live-time" id="stageCurTime">0:00</span>
+                <input class="live-range" id="stageScrubber" type="range" min="0" max="27" step="0.05" value="11.2" aria-label="拖动预览逐字扫光进度">
+                <span class="live-time live-time-right" id="stageRemTime">-0:16</span>
+              </div>
+              <div class="live-controls-bottom">
+                <button class="btn-primary" id="stagePlayBtn" type="button" style="padding: 8px 18px; min-height: 36px; font-size: 14px;">暂停预览</button>
+                <span class="t-fine-print" style="color: var(--color-body-muted);">
+                  可点击任意歌词行或拖动进度条实时预览扫光与长音微浮
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Real iPhone 17 Hardware Capture with Lyrics <-> Cover Switch -->
+          <div class="real-capture-column">
+            <div class="iphone-frame" style="width: 300px;">
+              <div class="iphone-screen">
+                <div class="iphone-dynamic-island"></div>
+                <img class="screen-crossfade-img" id="realShotLyrics" src="assets/shot-lyrics.jpg" alt="Lumia iPhone 17 实机逐字歌词页" style="opacity: 1;">
+                <img class="screen-crossfade-img" id="realShotCover" src="assets/shot-cover.jpg" alt="Lumia iPhone 17 实机沉浸封面页" style="opacity: 0;">
+              </div>
+            </div>
+            <div class="capture-flip-pills" role="tablist" aria-label="切换实机播放页形态">
+              <button class="stage-ctrl-btn active" id="flipToLyricsBtn" type="button" role="tab" aria-selected="true">逐字歌词态 · 实机图</button>
+              <button class="stage-ctrl-btn" id="flipToCoverBtn" type="button" role="tab" aria-selected="false">沉浸封面态 · 实机图</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="stage-specs-bar reveal reveal-delay-2">
+          <div>
+            <p class="t-body-strong" style="color: #ffffff;">30pt 线性羽化扫光</p>
+            <p class="t-caption tile-subcopy" style="margin-top: 6px;">四档词长自适应羽化系数，逐音节柔滑点亮，跨段英文整词不截断。</p>
+          </div>
+          <div>
+            <p class="t-body-strong" style="color: #ffffff;">长音弹簧膨胀与 5pt 外光</p>
+            <p class="t-caption tile-subcopy" style="margin-top: 6px;">自动识别中英文长音并触发 1.14× 弹簧微浮与紧致轮廓辉光，支持单句手动编辑。</p>
+          </div>
+          <div>
+            <p class="t-body-strong" style="color: #ffffff;">50ms 级联波浪与景深模糊</p>
+            <p class="t-caption tile-subcopy" style="margin-top: 6px;">非当前行随距离自然虚化，对唱自动左右对齐，间奏三点轻柔呼吸。</p>
+          </div>
+          <div>
+            <p class="t-body-strong" style="color: #ffffff;">LTPO 120Hz → 10Hz 智能变频</p>
+            <p class="t-caption tile-subcopy" style="margin-top: 6px;">滑词与跟唱满血 120Hz，封面态回落 30Hz，暂停静置自动降至 10Hz 省电控温。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         Tile 4: Multi-Source Zero-Leak Configurator (Parchment #f5f5f7)
+         ================================================================ -->
+    <section class="tile tile-parchment" id="sources" aria-labelledby="sources-heading">
+      <div class="container-wide">
+        <div class="tile-header reveal">
+          <p class="tile-eyebrow">多音源策略 · AudioSourcePolicy</p>
+          <h2 class="t-display-lg" id="sources-heading">多音源管理，按需而动。</h2>
+          <p class="t-lead tile-subcopy" style="margin-top: 14px;">
+            默认仅启用网易云单源与本地曲库。其余平台未手动开启前，绝不发出任何网络请求。
+          </p>
+        </div>
+
+        <div class="sources-layout reveal reveal-delay-1">
+          <div>
+            <p class="config-group-label">交互体验 · 点击切换启用的音源模块</p>
+            <div class="config-chips-grid" id="sourceConfigurator">
+              <button class="config-chip selected" type="button" data-source="netease" data-locked="true" aria-pressed="true">
+                <span class="config-chip-main">
+                  <span class="config-chip-title">网易云音乐与播客</span>
+                  <span class="config-chip-sub">主源 · 无损流、榜单、分页播客</span>
+                </span>
+                <span class="config-chip-state">默认主源</span>
+              </button>
+
+              <button class="config-chip selected" type="button" data-source="local" data-locked="true" aria-pressed="true">
+                <span class="config-chip-main">
+                  <span class="config-chip-title">本地无损与 Wi-Fi 传歌</span>
+                  <span class="config-chip-sub">FLAC / WAV / 浏览器拖拽整文件夹</span>
+                </span>
+                <span class="config-chip-state">离线核心</span>
+              </button>
+
+              <button class="config-chip selected" type="button" data-source="bilibili" aria-pressed="true">
+                <span class="config-chip-main">
+                  <span class="config-chip-title">哔哩哔哩</span>
+                  <span class="config-chip-sub">6 大榜单 · 多 P 合集 · 192K DASH</span>
+                </span>
+                <span class="config-chip-state">已开启</span>
+              </button>
+
+              <button class="config-chip" type="button" data-source="qq" aria-pressed="false">
+                <span class="config-chip-main">
+                  <span class="config-chip-title">QQ 音乐</span>
+                  <span class="config-chip-sub">按需开启 · QRC 逐字与歌单同步</span>
+                </span>
+                <span class="config-chip-state">静默关闭</span>
+              </button>
+
+              <button class="config-chip" type="button" data-source="kugou" aria-pressed="false">
+                <span class="config-chip-main">
+                  <span class="config-chip-title">酷狗概念版</span>
+                  <span class="config-chip-sub">按需开启 · KRC 逐字与概念版直连</span>
+                </span>
+                <span class="config-chip-state">静默关闭</span>
+              </button>
+
+              <button class="config-chip" type="button" data-source="apple" aria-pressed="false">
+                <span class="config-chip-main">
+                  <span class="config-chip-title">Apple Music 搜索</span>
+                  <span class="config-chip-sub">按需开启 · 全球曲库检索与高清封面</span>
+                </span>
+                <span class="config-chip-state">静默关闭</span>
+              </button>
+            </div>
+
+            <div class="source-telemetry-card" aria-live="polite">
+              <div class="telemetry-top">
+                <div>
+                  <p class="t-body-strong">实时网络隔离状态</p>
+                  <p class="t-caption" style="color: var(--color-ink-muted-48); margin-top: 2px;">
+                    搜索、加载、账号镜像与下载伴随搜词均严格受此策略约束
+                  </p>
+                </div>
+                <div class="telemetry-counts">
+                  <div>
+                    <div class="telemetry-num telemetry-num-accent" id="activeSourceCount">2</div>
+                    <div class="t-fine-print" style="color: var(--color-ink-muted-48);">活跃在线源</div>
+                  </div>
+                  <div>
+                    <div class="telemetry-num" id="blockedSourceCount">3</div>
+                    <div class="t-fine-print" style="color: var(--color-ink-muted-48);">零请求阻断</div>
+                  </div>
+                </div>
+              </div>
+              <div class="telemetry-endpoints" id="telemetryEndpoints"></div>
+            </div>
+          </div>
+
+          <div class="sources-device-col">
+            <div class="iphone-frame" style="width: 296px;">
+              <div class="iphone-screen">
+                <div class="iphone-dynamic-island"></div>
+                <img src="assets/shot-sources.jpg" alt="Lumia 多音源开关与隐私页实机图" width="840" height="1826">
+              </div>
+            </div>
+            <p class="hero-device-caption">iPhone 17 实机 · 音源开关与零 SDK 架构</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         Tile 5: UI Craftsmanship & Local-First Rhythm (Pure White #ffffff)
+         ================================================================ -->
+    <section class="tile tile-light" id="design" aria-labelledby="design-heading">
+      <div class="container-wide">
+        <div class="tile-header reveal">
+          <p class="tile-eyebrow">界面审美与信息架构</p>
+          <h2 class="t-display-lg" id="design-heading">克制的界面，退居音乐之后。</h2>
+          <p class="t-lead-airy tile-subcopy" style="margin-top: 16px;">
+            资料库回归首屏，搜索框顶部常驻免下拉，移除一切多余角标与冗长提示。每一次滑动都顺滑、安静、克制。
+          </p>
+        </div>
+
+        <div class="ui-gallery-controls reveal" role="tablist" aria-label="浏览实机界面设计">
+          <button class="gallery-tab active" type="button" data-slide="0" role="tab" aria-selected="true">资料库首屏</button>
+          <button class="gallery-tab" type="button" data-slide="1" role="tab" aria-selected="false">多播放列表断点</button>
+          <button class="gallery-tab" type="button" data-slide="2" role="tab" aria-selected="false">沉浸封面与流光</button>
+        </div>
+
+        <div class="ui-gallery-stage reveal reveal-delay-1">
+          <div class="iphone-frame" style="width: 300px;">
+            <div class="iphone-screen">
+              <div class="iphone-dynamic-island"></div>
+              <img class="screen-crossfade-img" id="galleryImg0" src="assets/shot-library.jpg" alt="Lumia 资料库首屏实机图" style="opacity: 1;">
+              <img class="screen-crossfade-img" id="galleryImg1" src="assets/shot-playlists.jpg" alt="Lumia 多播放列表实机图" style="opacity: 0;">
+              <img class="screen-crossfade-img" id="galleryImg2" src="assets/shot-cover.jpg" alt="Lumia 全屏沉浸封面实机图" style="opacity: 0;">
+            </div>
+          </div>
+
+          <div class="ui-gallery-copy" id="galleryCopyPanel">
+            <p class="tile-eyebrow" id="galleryEyebrow" style="text-align: left;">01 / 03 · 本地优先首屏</p>
+            <h3 class="t-display-md" id="galleryTitle">四行极简入口，直达你的曲库。</h3>
+            <p class="t-body tile-subcopy" id="galleryLead" style="margin-top: 12px;">
+              将「本地音乐、下载管理、最近播放、平台曲库」收束为统一的四行结构，下方以双列高清圆角封面直接呈献你的收藏。
+            </p>
+            <ul class="ui-gallery-points" id="galleryPoints">
+              <li>统一品牌红色图标秩序，彻底告别杂乱的多色图标堆砌。</li>
+              <li>原生 iOS 26 液态玻璃悬浮底栏与迷你播控条，滚动时折射下方封面色彩。</li>
+              <li>右上角仅保留单一设置入口，零冗余导入导出按钮占据视野。</li>
+            </ul>
+
+            <div class="ui-gallery-nav-row">
+              <button class="btn-icon-circular" id="galleryPrevBtn" type="button" aria-label="上一张实机图">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M10.2 3.2L5.4 8L10.2 12.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
+                </svg>
+              </button>
+              <button class="btn-icon-circular" id="galleryNextBtn" type="button" aria-label="下一张实机图">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M5.8 3.2L10.6 8L5.8 12.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
+                </svg>
+              </button>
+              <span class="t-caption" id="galleryCounter" style="color: var(--color-ink-muted-48); margin-left: 6px; font-variant-numeric: tabular-nums;">1 / 3</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         Tile 6: Core Capabilities Grid (Parchment #f5f5f7, Flat Utility Cards)
+         ================================================================ -->
+    <section class="tile tile-parchment" id="capabilities" aria-labelledby="capabilities-heading">
+      <div class="container-grid">
+        <div class="tile-header reveal">
+          <p class="tile-eyebrow">工程细节与日常体验</p>
+          <h2 class="t-display-lg" id="capabilities-heading">每一处细节，为长期聆听而造。</h2>
+        </div>
+
+        <div class="utility-grid reveal reveal-delay-1">
+          <article class="utility-card">
+            <div class="utility-icon" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"></circle>
+                <polyline points="12 7 12 12 15.5 14"></polyline>
+              </svg>
+            </div>
+            <h3 class="t-body-strong">多播放列表独立断点</h3>
+            <p class="t-caption">每个列表独立保存当前曲目、精确分秒与播放/暂停态。切听播客再回歌单，依旧稳稳停在 15:40 暂停态，永不清空旧历史。</p>
+            <span class="utility-tag">PLAYLIST SNAPSHOT</span>
+          </article>
+
+          <article class="utility-card">
+            <div class="utility-icon" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="4"></rect>
+                <circle cx="9" cy="9" r="2"></circle>
+                <path d="M21 15l-5-5L5 21"></path>
+              </svg>
+            </div>
+            <h3 class="t-body-strong">持久离线封面与 6 色取色</h3>
+            <p class="t-caption">封面联网加载一次即原子落盘持久化，支持 100 MB ～ 2 GB / 无限制自定义预算与资料库优先保护，飞行模式 0ms 秒出图。</p>
+            <span class="utility-tag">OFFLINE ARTWORK LRU</span>
+          </article>
+
+          <article class="utility-card">
+            <div class="utility-icon" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3v12"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <path d="M4 20h16"></path>
+              </svg>
+            </div>
+            <h3 class="t-body-strong">锁屏后台下载与灵动岛 / 实况窗</h3>
+            <p class="t-caption">基于系统后台流式传输引擎，切后台与锁屏照常落盘并自动刷新过期 CDN 链接，批量进度实时同步灵动岛与鸿蒙实况窗。</p>
+            <span class="utility-tag">LIVE ACTIVITY · LIVEVIEW</span>
+          </article>
+
+          <article class="utility-card">
+            <div class="utility-icon" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+                <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+                <circle cx="12" cy="20" r="1"></circle>
+              </svg>
+            </div>
+            <h3 class="t-body-strong">局域网 Wi-Fi 整文件夹传歌</h3>
+            <p class="t-caption">内置零依赖本地 HTTP 流式接收服务，电脑浏览器拖拽整张无损 FLAC 专辑文件夹即可入库，并按文件夹名自动生成播放列表。</p>
+            <span class="utility-tag">ZERO-OOM STREAMING</span>
+          </article>
+
+          <article class="utility-card">
+            <div class="utility-icon" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 7h16"></path>
+                <path d="M4 12h11"></path>
+                <path d="M4 17h14"></path>
+              </svg>
+            </div>
+            <h3 class="t-body-strong">全平台逐字歌词并发竞速</h3>
+            <p class="t-caption">原生解析 TTML、QQ QRC、酷狗 KRC、网易云 YRC 与增强 LRC，支持单曲词源独立记忆、两阶段翻译补全与繁简日文假名保护。</p>
+            <span class="utility-tag">MULTI-SOURCE LYRICS</span>
+          </article>
+
+          <article class="utility-card">
+            <div class="utility-icon" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              </svg>
+            </div>
+            <h3 class="t-body-strong">原子持久化与双端备份互通</h3>
+            <p class="t-caption">所有收藏、歌单与下载索引均以临时文件 fsync 原子替换落盘并留存备份副本，iOS 与 HarmonyOS 备份文件 1:1 无损互导。</p>
+            <span class="utility-tag">ATOMIC JSON · CROSS-OS</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         Tile 7: Dual-Platform Native Architecture (Dark Tile 1 #272729)
+         ================================================================ -->
+    <section class="tile tile-dark" id="platforms" aria-labelledby="platforms-heading">
+      <div class="container-wide">
+        <div class="tile-header reveal">
+          <p class="tile-eyebrow">双端纯原生实现</p>
+          <h2 class="t-display-lg" id="platforms-heading">双端原生，同一份审美标准。</h2>
+          <p class="t-lead tile-subcopy" style="margin-top: 14px;">
+            不使用跨端套壳框架。分别以 Swift 与 ArkTS / C++20 深度打磨每一帧硬件渲染与系统交互。
+          </p>
+        </div>
+
+        <div class="platform-grid reveal reveal-delay-1">
+          <div class="platform-panel">
+            <span class="platform-version">iOS 26+ · iPadOS · v4.5.0</span>
+            <h3 class="t-display-md" style="color: #ffffff; line-height: 1.2;">Lumia for iOS</h3>
+            <p class="t-caption tile-subcopy">
+              纯 Swift / SwiftUI / Metal 原生构建，完整适配 iPhone 悬浮液态玻璃底栏与 iPad 可折叠侧边栏。
+            </p>
+            <ul class="platform-spec-list">
+              <li>120Hz ProMotion 原生 Metal 流体与逐字发光着色器</li>
+              <li>ActivityKit 灵动岛与锁屏批量下载实时进度</li>
+              <li>URLSessionConfiguration.background 锁屏流式离线下载</li>
+              <li>Network.framework 零依赖局域网 Wi-Fi 传歌服务</li>
+            </ul>
+            <div class="platform-actions">
+              <a class="btn-primary" href="https://github.com/ZhangKX5522/Lumia/releases/tag/v4.5.0" target="_blank" rel="noopener">下载 iOS v4.5.0</a>
+              <a class="link-inline-dark" href="https://github.com/ZhangKX5522/Lumia/tree/main/ios" target="_blank" rel="noopener">
+                <span>浏览 Swift 源码</span>
+                <span aria-hidden="true">›</span>
+              </a>
+            </div>
+          </div>
+
+          <div class="platform-panel">
+            <span class="platform-version">HarmonyOS NEXT · API 23–26 · v4.5.0</span>
+            <h3 class="t-display-md" style="color: #ffffff; line-height: 1.2;">Lumia for HarmonyOS</h3>
+            <p class="t-caption tile-subcopy">
+              纯 ArkTS / ArkUI V2 / C++20 NDK 原生移植，全面适配直板机、折叠屏展开态与平板双栏播放页。
+            </p>
+            <ul class="platform-spec-list">
+              <li>C++20 OpenGL ES 3.0 + OH_DisplaySoloist 智能变频舞台</li>
+              <li>UIDesignKit HdsTabsMiniBar 悬浮底栏与 HdsSideBar 宽屏侧栏</li>
+              <li>LiveViewKit 鸿蒙实况窗下载进度 + AVSession 系统桌面歌词</li>
+              <li>TCPSocketServer 零内存峰值 Wi-Fi 传歌与 ScanKit 扫码登录</li>
+            </ul>
+            <div class="platform-actions">
+              <a class="btn-primary" href="https://github.com/ZhangKX5522/Lumia/releases/tag/harmonyos-v4.5.0" target="_blank" rel="noopener">下载 HarmonyOS v4.5.0</a>
+              <a class="link-inline-dark" href="https://github.com/ZhangKX5522/Lumia/tree/main/harmonyos" target="_blank" rel="noopener">
+                <span>浏览 ArkTS 源码</span>
+                <span aria-hidden="true">›</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tile 8: Closing Open-Source Band (Dark Tile 3 #252527) -->
+    <section class="tile tile-dark-3 download-band" aria-label="开源与获取">
+      <div class="container-editorial reveal">
+        <h2 class="t-display-lg">把音乐播放器，做回它原本的样子。</h2>
+        <p class="t-lead-airy tile-subcopy" style="margin-top: 14px;">
+          完全开源，完全免费，永远没有广告与后台追踪。
+        </p>
+        <div class="cta-row" style="margin-top: 28px;">
+          <a class="btn-store-hero" href="https://github.com/ZhangKX5522/Lumia/releases" target="_blank" rel="noopener">查看全部发行版</a>
+          <a class="btn-secondary-pill" href="https://github.com/ZhangKX5522/Lumia" target="_blank" rel="noopener">访问 GitHub 仓库</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer (Parchment #f5f5f7) -->
+  <footer class="site-footer" role="contentinfo">
+    <div class="footer-inner">
+      <div class="footer-notes t-fine-print">
+        <p>1. 本站展示的所有 iPhone 实机界面截图均基于 Lumia 内置占位演示曲库与隔离临时容器录制，不含任何真实用户歌单、播放记录或第三方平台账号信息。</p>
+        <p>2. 多音源策略默认仅启用网易云主源与本地音乐；哔哩哔哩、QQ 音乐、酷狗概念版与 Apple Music 搜索均为可选模块，关闭状态下不产生任何后台网络请求。</p>
+        <p>3. HarmonyOS v4.5.0 发行包为未签名构建产物（arm64-v8a），真机安装前请使用 DevEco Studio 自动签名或 hap-sign-tool 完成个人签名。</p>
+      </div>
+
+      <div class="footer-columns">
+        <div class="footer-col">
+          <h3>探索 Lumia</h3>
+          <ul>
+            <li><a href="#top">产品概览</a></li>
+            <li><a href="#privacy">零广告与隐私承诺</a></li>
+            <li><a href="#lyrics">120Hz 逐字歌词舞台</a></li>
+            <li><a href="#sources">多音源隔离管理</a></li>
+            <li><a href="#design">液态玻璃界面设计</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>核心能力</h3>
+          <ul>
+            <li><a href="#capabilities">多播放列表独立断点</a></li>
+            <li><a href="#capabilities">持久离线封面缓存</a></li>
+            <li><a href="#capabilities">后台批量下载与实况窗</a></li>
+            <li><a href="#capabilities">局域网 Wi-Fi 传歌</a></li>
+            <li><a href="#capabilities">双端 JSON 备份互通</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>发行版本</h3>
+          <ul>
+            <li><a href="https://github.com/ZhangKX5522/Lumia/releases/tag/v4.5.0" target="_blank" rel="noopener">Lumia iOS v4.5.0</a></li>
+            <li><a href="https://github.com/ZhangKX5522/Lumia/releases/tag/harmonyos-v4.5.0" target="_blank" rel="noopener">Lumia HarmonyOS v4.5.0</a></li>
+            <li><a href="https://github.com/ZhangKX5522/Lumia/releases" target="_blank" rel="noopener">历史版本归档</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>开源与源码</h3>
+          <ul>
+            <li><a href="https://github.com/ZhangKX5522/Lumia" target="_blank" rel="noopener">GitHub 仓库主页</a></li>
+            <li><a href="https://github.com/ZhangKX5522/Lumia/tree/main/ios" target="_blank" rel="noopener">iOS Swift 工程</a></li>
+            <li><a href="https://github.com/ZhangKX5522/Lumia/tree/main/harmonyos" target="_blank" rel="noopener">HarmonyOS ArkTS 工程</a></li>
+            <li><a href="https://github.com/ZhangKX5522/Lumia/blob/main/LICENSE" target="_blank" rel="noopener">MIT 开源协议</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom t-fine-print">
+        <span>Copyright © 2027 Lumia Open Source Project. Released under the MIT License.</span>
+        <span>零广告 · 零推送 · 零追踪 · 纯原生构建</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="main.js" defer></script>
+</body>
+</html>
