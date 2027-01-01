@@ -6,18 +6,23 @@ import {
   ALL_NETEASE_QUALITIES,
   formatBytesCompact,
   getHapticModeLabel,
+  getLyricSourceShortLabel,
   getMediaCacheLimitLabel,
   getNetEaseQualityLabel,
+  getStageRendererLabel,
   getStageRenderMetrics,
   getSyncPlatformLabel,
   HapticFeedbackMode,
   HapticsManager,
+  LyricSourcePref,
   MediaCacheLimitOption,
   NetEaseQuality,
   PlayerStore,
+  StageRendererBackend,
   StageRenderProfile,
   SyncPlatform
 } from 'lumia_core';
+import { TuningPanelContent } from '../player/TuningSheet';
 import { LumiaTokens } from '../theme/DesignTokens';
 import { GlassCapsuleActionButton } from '../theme/GlassComponents';
 import { LumiaSymbols } from '../theme/SymbolMap';
@@ -27,8 +32,24 @@ enum SettingsSubPage {
   ACCOUNT_LOGIN = 'accountLogin',
   SECONDARY_SOURCES = 'secondarySources',
   LYRICS_DISPLAY = 'lyricsDisplay',
+  STAGE_TUNING = 'stageTuning',
   BRIDGE = 'bridge'
 }
+
+const ALL_LYRIC_SOURCE_PREFS: LyricSourcePref[] = [
+  LyricSourcePref.AUTO,
+  LyricSourcePref.TTML,
+  LyricSourcePref.QQ,
+  LyricSourcePref.KUGOU,
+  LyricSourcePref.NETEASE,
+  LyricSourcePref.SODA,
+  LyricSourcePref.LRCLIB
+];
+
+const ALL_RENDER_BACKENDS: StageRendererBackend[] = [
+  StageRendererBackend.NATIVE_GLES,
+  StageRendererBackend.ARKWEB
+];
 
 const ALL_RENDER_PROFILES: StageRenderProfile[] = [
   StageRenderProfile.BALANCED,
@@ -188,7 +209,9 @@ export struct SettingsSheet {
         .onClick(() => {
           this.stopQrPolling();
           HapticsManager.selection();
-          this.subPage = SettingsSubPage.ROOT;
+          this.subPage = this.subPage === SettingsSubPage.STAGE_TUNING
+            ? SettingsSubPage.LYRICS_DISPLAY
+            : SettingsSubPage.ROOT;
         })
       }
 
@@ -459,6 +482,12 @@ export struct SettingsSheet {
           .padding({ bottom: 32 })
         }
         .layoutWeight(1)
+      } else if (this.subPage === SettingsSubPage.STAGE_TUNING) {
+        this.headerBar('舞台物理与光学调参', true)
+        Scroll() {
+          TuningPanelContent({ store: this.store })
+        }
+        .layoutWeight(1)
       } else if (this.subPage === SettingsSubPage.LYRICS_DISPLAY) {
         this.headerBar('歌词与显示', true)
         Scroll() {
@@ -472,8 +501,20 @@ export struct SettingsSheet {
                 }
               )
               Divider().color(LumiaTokens.DIVIDER).margin({ left: 16 })
+              this.toggleRow(
+                '自动补全中文翻译',
+                this.store.autoBackfillTranslation,
+                (v: boolean) => {
+                  this.store.setAutoBackfillTranslation(v);
+                }
+              )
+              Divider().color(LumiaTokens.DIVIDER).margin({ left: 16 })
               this.toggleRow('系统桌面歌词', this.store.desktopLyricEnabled, (v: boolean) => {
                 void this.store.toggleDesktopLyric(v);
+              })
+              Divider().color(LumiaTokens.DIVIDER).margin({ left: 16 })
+              this.navRow('舞台物理与光学调参', '微调', () => {
+                this.subPage = SettingsSubPage.STAGE_TUNING;
               })
             }
             .width('calc(100% - 32vp)')
@@ -481,6 +522,55 @@ export struct SettingsSheet {
             .borderRadius(LumiaTokens.RADIUS_CARD)
             .backgroundColor(LumiaTokens.CARD_BG)
             .clip(true)
+
+            this.sectionTitle('默认歌词来源')
+            Flex({ wrap: FlexWrap.Wrap }) {
+              ForEach(
+                ALL_LYRIC_SOURCE_PREFS,
+                (pref: LyricSourcePref) => {
+                  Button({ type: ButtonType.Capsule }) {
+                    Text(getLyricSourceShortLabel(pref))
+                      .fontSize(13)
+                      .fontColor(this.store.lyricSourcePref === pref ? '#FFFFFFFF' : LumiaTokens.TEXT_PRIMARY)
+                      .padding({ left: 12, right: 12, top: 7, bottom: 7 })
+                  }
+                  .margin({ right: 8, bottom: 8 })
+                  .backgroundColor(this.store.lyricSourcePref === pref ? LumiaTokens.ACCENT : LumiaTokens.CARD_BG)
+                  .onClick(() => {
+                    HapticsManager.selection();
+                    this.store.setLyricSourcePref(pref);
+                  })
+                },
+                (pref: LyricSourcePref) => pref
+              )
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16 })
+
+            this.sectionTitle('渲染引擎')
+            Row({ space: 8 }) {
+              ForEach(
+                ALL_RENDER_BACKENDS,
+                (backend: StageRendererBackend) => {
+                  Button({ type: ButtonType.Capsule }) {
+                    Text(getStageRendererLabel(backend))
+                      .fontSize(13)
+                      .fontColor(this.store.stageRendererBackend === backend ? '#FFFFFFFF' : LumiaTokens.TEXT_PRIMARY)
+                      .padding({ left: 12, right: 12, top: 7, bottom: 7 })
+                  }
+                  .backgroundColor(
+                    this.store.stageRendererBackend === backend ? LumiaTokens.ACCENT : LumiaTokens.CARD_BG
+                  )
+                  .onClick(() => {
+                    HapticsManager.selection();
+                    this.store.setStageRendererBackend(backend);
+                  })
+                },
+                (backend: StageRendererBackend) => backend
+              )
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16 })
 
             this.sectionTitle('舞台渲染档位')
             Row({ space: 8 }) {

@@ -13,6 +13,9 @@ export {
 export { MiniPlayerBar } from './src/main/ets/player/MiniPlayerBar';
 export { NowPlayingSheet } from './src/main/ets/player/NowPlayingSheet';
 export { QueueSheet } from './src/main/ets/player/QueueSheet';
+export { ManualGlowEditorSheet } from './src/main/ets/player/ManualGlowEditorSheet';
+export { TuningPanelContent } from './src/main/ets/player/TuningSheet';
+export { NativeLyricStageView } from './src/main/ets/stage/NativeLyricStageView';
 
 export { LibraryView } from './src/main/ets/library/LibraryView';
 export { PlaylistsView } from './src/main/ets/playlists/PlaylistsView';

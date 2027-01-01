@@ -6,6 +6,7 @@
   "author": "Lumia",
   "license": "MIT",
   "dependencies": {
-    "lumia_core": "file:../../common/core"
+    "lumia_core": "file:../../common/core",
+    "liblumia_stage.so": "file:./src/main/cpp/types/liblumia_stage"
   }
 }

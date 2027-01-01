@@ -26,6 +26,7 @@ dist/
 # HarmonyOS / DevEco / Hvigor build outputs
 .hvigor/
 .idea/
+.openidea/
 .cxx/
 **/.test/
 **/BuildProfile.ets

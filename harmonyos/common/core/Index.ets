@@ -303,8 +303,82 @@ export {
 
 // Player Coordinator
 export {
+  ChineseScriptToggleAction,
   extractInlineLyricPreview,
   PlayerStore,
   PlayTrackOptions,
   SimpleLyricPreviewLine
 } from './src/main/ets/player/PlayerStore';
+
+// Phase 4: Multi-Source Lyrics Crypto, Models, Parser, Matcher, Racing & 120Hz Physics
+export {
+  buildNeteaseEapiParams,
+  cleanSongText,
+  containsCjkHan,
+  containsJapaneseKana,
+  convertChineseScript,
+  decodeKrcBase64,
+  decodeQqQrcHex,
+  decodeTextUtf8OrGbk,
+  decodeXmlEntities,
+  detectDefaultChineseScript,
+  encodeQqQrcBlocksForTest,
+  escapeXml,
+  inflateZlib,
+  neteaseEapiEncryptHex,
+  toSimplifiedChinese,
+  toTraditionalChinese
+} from './src/main/ets/lyrics/LyricCrypto';
+
+export {
+  AutoLyricsResponse,
+  LangTag,
+  LongNoteConstants,
+  LyricLine,
+  LyricRole,
+  LyricSearchCandidate,
+  LyricSearchPlan,
+  LyricSongQuery,
+  LyricSyllable,
+  LyricUnicode,
+  ParsedLyricLine,
+  ParsedLyricsResult,
+  ParsedLyricWord,
+  RawLyricPayload
+} from './src/main/ets/lyrics/LyricModels';
+
+export {
+  LyricParser,
+  ManualGlowLineChoice,
+  ManualGlowMarkState,
+  ManualGlowOccurrence,
+  ManualGlowResolver
+} from './src/main/ets/lyrics/LyricParser';
+
+export {
+  BackfillTtmlResult,
+  LyricMatcher,
+  NormalizedTrackQuery
+} from './src/main/ets/lyrics/LyricMatcher';
+
+export {
+  NativeLyricsService,
+  ResolveLyricsOptions
+} from './src/main/ets/lyrics/NativeLyricsService';
+
+export {
+  AppleLineChangeSpring,
+  CascadeSpringScrollEngine,
+  InterludeDotsState,
+  LineSpringState,
+  LongNoteEngine,
+  LongNoteEval,
+  LongNoteGroup,
+  LyricSweep,
+  OrdinaryLiftSpring,
+  paletteHexToRgb12,
+  resolveManualGlowsForLines,
+  SweepAnchor,
+  SweepRun,
+  SweepSpan
+} from './src/main/ets/stage/LyricStagePhysics';

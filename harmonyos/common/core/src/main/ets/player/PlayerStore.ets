@@ -6,7 +6,7 @@ import { BackgroundRunningCoordinator } from '../audio/BackgroundRunningCoordina
 import { HapticFeedbackMode, HapticsManager } from '../audio/HapticsManager';
 import { monotonicTimeSec, PlaybackProgressAnchor } from '../audio/PlaybackProgressAnchor';
 import { DownloadSettings } from '../models/DownloadModels';
-import { BuiltInDemoTracks, EngineConfig } from '../models/EngineConfigModel';
+import { BuiltInDemoTracks, EngineConfig, EngineConfigData, ManualGlowMark, ManualGlowMarkData } from '../models/EngineConfigModel';
 import { PodcastHomeSection, PodcastShow } from '../models/PodcastModels';
 import { AudioSourcePolicy, AudioSourcePolicyData, SyncPlatform } from '../models/SourcePolicy';
 import {
@@ -17,8 +17,10 @@ import {
   CatalogDetail,
   CatalogShelf,
   ChineseScriptMode,
+  DetectedChineseScript,
   getNextRepeatMode,
   KugouQuality,
+  LyricFormat,
   LyricSourcePref,
   NetEaseQuality,
   PlayerLayout,
@@ -31,6 +33,11 @@ import {
   StorefrontCode,
   TrackItem
 } from '../models/TrackModels';
+import { detectDefaultChineseScript } from '../lyrics/LyricCrypto';
+import { AutoLyricsResponse, LyricLine } from '../lyrics/LyricModels';
+import { LyricParser } from '../lyrics/LyricParser';
+import { NativeLyricsService } from '../lyrics/NativeLyricsService';
+import { BilibiliService } from '../music/BilibiliService';
 import { BridgeAPIClient } from '../music/BridgeAPIClient';
 import {
   BilibiliAccountInfo,
@@ -75,6 +82,11 @@ export interface PlayTrackOptions {
   playbackRate?: number;
 }
 
+export interface ChineseScriptToggleAction {
+  title: string;
+  targetMode: ChineseScriptMode;
+}
+
 interface SettingsSnapshotData {
   sourcePolicy?: AudioSourcePolicyData;
   neteaseQuality?: string;
@@ -82,12 +94,17 @@ interface SettingsSnapshotData {
   kugouQuality?: string;
   bilibiliQuality?: string;
   lyricSourcePref?: string;
+  autoBackfillTranslation?: boolean;
   stageRendererBackend?: string;
   stageRenderProfile?: string;
+  engineConfig?: EngineConfigData;
   hapticMode?: string;
   searchHistory?: string[];
   desktopLyricEnabled?: boolean;
   bridgeHost?: string;
+  trackLyricPrefs?: Record<string, string>;
+  trackChineseModes?: Record<string, string>;
+  manualGlowByTrack?: Record<string, ManualGlowMarkData[]>;
 }
 
 export interface SimpleLyricPreviewLine {
@@ -175,6 +192,7 @@ export class PlayerStore {
   readonly credentials: AssetCredentialStore;
   readonly cacheConfig: MediaCacheConfig;
   readonly musicHub: NativeMusicHub;
+  readonly lyricsService: NativeLyricsService;
   readonly mirrorStore: LibraryMirrorStore;
   readonly favoriteCoordinator: FavoriteCoordinator;
 
@@ -201,6 +219,16 @@ export class PlayerStore {
   @Trace progressAnchor: PlaybackProgressAnchor = PlaybackProgressAnchor.zero();
   @Trace activePalette: AlbumPalette = AlbumPalette.defaultVelvet();
   @Trace inlineLyrics: SimpleLyricPreviewLine[] = [];
+  @Trace parsedLyrics: LyricLine[] = [];
+  @Trace lyricRevision: number = 0;
+  @Trace manualGlowRevision: number = 0;
+  @Trace lyricSourceLabel: string = '';
+  @Trace lyricStatusText: string = '';
+  @Trace currentLyricFormat: LyricFormat = LyricFormat.TTML;
+  @Trace currentLyricContent: string = '';
+  @Trace currentTranslationLrc: string | undefined = undefined;
+  @Trace autoBackfillTranslation: boolean = true;
+  @Trace currentTrackDefaultChineseScript: DetectedChineseScript = DetectedChineseScript.NONE;
   @Trace showTranslation: boolean = true;
   @Trace chineseScriptMode: ChineseScriptMode = ChineseScriptMode.ORIGINAL;
 
@@ -268,9 +296,13 @@ export class PlayerStore {
   private lastPlaylistProgressPersistAt: number = 0;
   private bannerTimerId: number = -1;
   private playbackSessionId: number = 0;
+  private lyricSessionId: number = 0;
   private searchSessionId: number = 0;
   private lastDiscoverFilterKey: string = '';
   private demoTracksCache: TrackItem[] = BuiltInDemoTracks.all();
+  private readonly trackLyricPrefs: Map<string, LyricSourcePref> = new Map();
+  private readonly trackChineseModes: Map<string, ChineseScriptMode> = new Map();
+  private readonly manualGlowByTrack: Map<string, ManualGlowMark[]> = new Map();
 
   constructor(
     storageDir: string,
@@ -288,6 +320,7 @@ export class PlayerStore {
     this.cacheLimitOption = this.cacheConfig.limitOption;
 
     this.musicHub = new NativeMusicHub(this.credentials);
+    this.lyricsService = new NativeLyricsService(storageDir, undefined, storageAdapter);
     this.mirrorStore = new LibraryMirrorStore(storageDir, undefined, storageAdapter);
     this.favoriteCoordinator = new FavoriteCoordinator(this.library, this.mirrorStore);
     attachLiveSyncProviders(this.musicHub, this.mirrorStore, this.favoriteCoordinator);
@@ -307,6 +340,7 @@ export class PlayerStore {
     if (context !== undefined) {
       this.attachAbilityContext(context);
       void this.refreshEnabledAccounts();
+      void this.lyricsService.prewarmIndexes();
     }
 
     this.restoreInitialSessionIfNeeded();
@@ -826,6 +860,8 @@ export class PlayerStore {
     this.isPlaying = autoPlay;
     this.inlineLyrics = extractInlineLyricPreview(track);
     this.activePalette = this.resolvePaletteForTrack(track);
+    this.chineseScriptMode = this.chineseScriptModeForTrack(track);
+    this.loadLyricsForTrack(track, false);
 
     this.playlists.setActivePlaylistId(newPlaylistId, true);
     if (autoPlay) {
@@ -1271,6 +1307,269 @@ export class PlayerStore {
   setLyricSourcePref(pref: LyricSourcePref): void {
     this.lyricSourcePref = pref;
     this.saveSettings();
+    if (this.currentTrack !== undefined) {
+      this.loadLyricsForTrack(this.currentTrack, true);
+    }
+  }
+
+  setAutoBackfillTranslation(enabled: boolean): void {
+    this.autoBackfillTranslation = enabled;
+    this.saveSettings();
+  }
+
+  lyricSourcePrefForTrack(track?: TrackItem): LyricSourcePref {
+    const key = track?.canonicalKey ?? '';
+    if (key.length > 0) {
+      const override = this.trackLyricPrefs.get(key);
+      if (override !== undefined) { return override; }
+    }
+    return this.lyricSourcePref;
+  }
+
+  setTrackLyricSourcePref(track: TrackItem, pref: LyricSourcePref): void {
+    if (pref === this.lyricSourcePref) {
+      this.trackLyricPrefs.delete(track.canonicalKey);
+    } else {
+      this.trackLyricPrefs.set(track.canonicalKey, pref);
+    }
+    this.saveSettings();
+    if (this.currentTrack?.canonicalKey === track.canonicalKey) {
+      this.loadLyricsForTrack(track, true);
+    }
+  }
+
+  chineseScriptModeForTrack(track?: TrackItem): ChineseScriptMode {
+    const key = track?.canonicalKey ?? '';
+    if (key.length === 0) { return ChineseScriptMode.ORIGINAL; }
+    return this.trackChineseModes.get(key) ?? ChineseScriptMode.ORIGINAL;
+  }
+
+  setTrackChineseScriptMode(track: TrackItem, mode: ChineseScriptMode): void {
+    const key = track.canonicalKey;
+    if (key.length === 0) { return; }
+    if (mode === ChineseScriptMode.ORIGINAL) {
+      this.trackChineseModes.delete(key);
+    } else {
+      this.trackChineseModes.set(key, mode);
+    }
+    this.saveSettings();
+    if (this.currentTrack?.canonicalKey === key) {
+      this.chineseScriptMode = mode;
+      this.rebuildParsedLyricsFromCurrent(track);
+    }
+  }
+
+  chineseScriptToggleAction(track?: TrackItem): ChineseScriptToggleAction | undefined {
+    if (track === undefined) { return undefined; }
+    const defScript = this.currentTrackDefaultChineseScript;
+    const curMode = this.chineseScriptModeForTrack(track);
+    if (defScript === DetectedChineseScript.NONE && curMode === ChineseScriptMode.ORIGINAL) {
+      return undefined;
+    }
+    const effDefault = defScript === DetectedChineseScript.TRADITIONAL
+      ? DetectedChineseScript.TRADITIONAL
+      : DetectedChineseScript.SIMPLIFIED;
+    const showingTrad = curMode === ChineseScriptMode.TRADITIONAL ||
+      (curMode === ChineseScriptMode.ORIGINAL && effDefault === DetectedChineseScript.TRADITIONAL);
+    if (showingTrad) {
+      return {
+        title: '切为简体',
+        targetMode: effDefault === DetectedChineseScript.SIMPLIFIED ? ChineseScriptMode.ORIGINAL : ChineseScriptMode.SIMPLIFIED
+      };
+    }
+    return {
+      title: '切为繁体',
+      targetMode: effDefault === DetectedChineseScript.TRADITIONAL ? ChineseScriptMode.ORIGINAL : ChineseScriptMode.TRADITIONAL
+    };
+  }
+
+  currentTrackManualGlows(): ManualGlowMark[] {
+    const key = this.currentTrack?.canonicalKey ?? '';
+    if (key.length === 0) { return []; }
+    return this.manualGlowByTrack.get(key) ?? [];
+  }
+
+  addManualGlowMark(lineKey: string, phrase: string): void {
+    const key = this.currentTrack?.canonicalKey ?? '';
+    if (key.length === 0) { return; }
+    const mark = new ManualGlowMark(lineKey, phrase.trim());
+    const list = (this.manualGlowByTrack.get(key) ?? []).slice();
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id === mark.id) { return; }
+    }
+    list.push(mark);
+    this.manualGlowByTrack.set(key, list);
+    this.manualGlowRevision += 1;
+    this.saveSettings();
+  }
+
+  removeManualGlowMark(markId: string): void {
+    const key = this.currentTrack?.canonicalKey ?? '';
+    if (key.length === 0) { return; }
+    const list = (this.manualGlowByTrack.get(key) ?? []).filter((m: ManualGlowMark) => m.id !== markId);
+    if (list.length === 0) {
+      this.manualGlowByTrack.delete(key);
+    } else {
+      this.manualGlowByTrack.set(key, list);
+    }
+    this.manualGlowRevision += 1;
+    this.saveSettings();
+  }
+
+  clearManualGlowMarks(): void {
+    const key = this.currentTrack?.canonicalKey ?? '';
+    if (key.length === 0) { return; }
+    this.manualGlowByTrack.delete(key);
+    this.manualGlowRevision += 1;
+    this.saveSettings();
+  }
+
+  updateEngineConfig(updater: (cfg: EngineConfig) => void): void {
+    const next = this.engineConfig.clone();
+    updater(next);
+    this.engineConfig = next;
+    this.lyricRevision += 1;
+    this.saveSettings();
+  }
+
+  resetEngineConfig(): void {
+    this.engineConfig = EngineConfig.createDefault();
+    this.lyricRevision += 1;
+    this.saveSettings();
+    this.showTransientBanner('已恢复默认舞台物理参数');
+  }
+
+  loadLyricsForTrack(track: TrackItem, force: boolean): void {
+    const sid = ++this.lyricSessionId;
+    if (track.isPodcastEpisode) {
+      this.parsedLyrics = [];
+      this.currentLyricContent = '';
+      this.currentTranslationLrc = undefined;
+      this.lyricSourceLabel = '播客';
+      this.lyricStatusText = '播客单集 · 请在节目页查看简介';
+      this.lyricRevision += 1;
+      return;
+    }
+
+    // 优先 0ms 秒出内嵌歌词（内置 TTML 验收曲目 / 本地外挂歌词）
+    if (!force && track.inlineLyricContent !== undefined && track.inlineLyricContent.trim().length > 0) {
+      this.currentLyricFormat = track.inlineLyricFormat ?? LyricFormat.TTML;
+      this.currentLyricContent = track.inlineLyricContent;
+      this.currentTranslationLrc = track.inlineTranslationLrc;
+      this.lyricSourceLabel = '内嵌 TTML 逐字';
+      this.lyricStatusText = '逐字同步 · 内嵌 TTML';
+      this.rebuildParsedLyricsFromCurrent(track);
+      return;
+    }
+
+    this.parsedLyrics = [];
+    this.currentLyricContent = '';
+    this.currentTranslationLrc = undefined;
+    this.lyricSourceLabel = '';
+    this.lyricStatusText = '多源逐字歌词竞速中…';
+    this.lyricRevision += 1;
+
+    void this.resolveLyricsAsync(track, sid, force);
+  }
+
+  private async resolveLyricsAsync(track: TrackItem, sid: number, force: boolean): Promise<void> {
+    let queryTrack = track;
+    if (track.backend === 'bilibili') {
+      const cleaned = BilibiliService.cleanedLyricQuery(track.title, track.artist);
+      queryTrack = track.clone();
+      queryTrack.title = cleaned.title;
+      queryTrack.artist = cleaned.artist;
+    }
+
+    const pref = this.lyricSourcePrefForTrack(track);
+    const providers = this.sourcePolicy.allowedLyricPlatformProviders;
+    const backfill = this.autoBackfillTranslation;
+
+    const res: AutoLyricsResponse = await this.lyricsService.resolveAutoLyricsForTrack(queryTrack, {
+      sourcePref: pref,
+      storefront: this.storefront,
+      autoBackfillTranslation: backfill,
+      deferTranslationBackfill: true,
+      force,
+      lyricProviders: providers
+    });
+
+    if (sid !== this.lyricSessionId || this.currentTrack?.canonicalKey !== track.canonicalKey) {
+      return;
+    }
+
+    if (res.found && res.content !== undefined && res.content.length > 0) {
+      this.currentLyricFormat = res.format ?? LyricFormat.TTML;
+      this.currentLyricContent = res.content;
+      this.currentTranslationLrc = res.translationLrc;
+      this.lyricSourceLabel = res.source ?? this.currentLyricFormat.toUpperCase();
+      this.lyricStatusText = res.syllableSynced === true
+        ? `逐字同步 · ${this.lyricSourceLabel}`
+        : `逐行同步 · ${this.lyricSourceLabel}`;
+      this.rebuildParsedLyricsFromCurrent(track);
+      this.refreshCacheUsage();
+
+      // 两阶段无阻塞补译：外文逐字词已先上屏，后台静默补全网易云中文翻译
+      if (backfill && NativeLyricsService.shouldAttemptTranslationBackfill(res, backfill)) {
+        const updated = await this.lyricsService.backfillTranslationIfNeeded(
+          res,
+          queryTrack,
+          pref,
+          this.storefront,
+          backfill
+        );
+        if (
+          updated !== undefined &&
+          sid === this.lyricSessionId &&
+          this.currentTrack?.canonicalKey === track.canonicalKey &&
+          updated.content !== undefined &&
+          updated.content.length > 0
+        ) {
+          this.currentLyricFormat = updated.format ?? this.currentLyricFormat;
+          this.currentLyricContent = updated.content;
+          this.currentTranslationLrc = updated.translationLrc;
+          this.lyricSourceLabel = updated.source ?? this.lyricSourceLabel;
+          this.lyricStatusText = updated.syllableSynced === true
+            ? `逐字同步 · ${this.lyricSourceLabel}`
+            : `逐行同步 · ${this.lyricSourceLabel}`;
+          this.rebuildParsedLyricsFromCurrent(track);
+        }
+      }
+    } else if (res.instrumental === true) {
+      this.lyricSourceLabel = '纯音乐';
+      this.lyricStatusText = '纯音乐，请欣赏';
+      this.lyricRevision += 1;
+    } else {
+      this.lyricSourceLabel = '';
+      this.lyricStatusText = '暂未找到匹配歌词';
+      this.lyricRevision += 1;
+    }
+  }
+
+  private rebuildParsedLyricsFromCurrent(track: TrackItem): void {
+    const raw = this.currentLyricContent;
+    if (raw.trim().length === 0) {
+      this.parsedLyrics = [];
+      this.lyricRevision += 1;
+      return;
+    }
+    this.currentTrackDefaultChineseScript = detectDefaultChineseScript(
+      raw,
+      this.currentLyricFormat,
+      this.currentTranslationLrc,
+      `${track.title} ${track.artist}`
+    );
+    const lines = LyricParser.parseAuto(raw, this.currentLyricFormat);
+    LyricParser.attachTranslationLrc(lines, this.currentTranslationLrc);
+    LyricParser.applyChineseScript(lines, this.chineseScriptModeForTrack(track));
+    this.parsedLyrics = lines;
+    this.lyricRevision += 1;
+
+    // 同步至 HarmonyOS AVSession 系统桌面歌词
+    const desktopLrc = LyricParser.toDesktopLrc(lines, this.showTranslation);
+    if (desktopLrc.length > 0) {
+      void this.avSession.updateMetadata(track, this.durationSec, desktopLrc);
+    }
   }
 
   setCacheLimitOption(option: MediaCacheLimitOption): void {
@@ -1291,6 +1590,7 @@ export class PlayerStore {
 
   clearLyricCache(): void {
     this.cacheConfig.clearLyricCache();
+    this.lyricsService.clearMemoryCache();
     this.refreshCacheUsage();
     this.showTransientBanner('已清理歌词缓存');
   }
@@ -1510,6 +1810,44 @@ export class PlayerStore {
         this.stageRendererBackend = StageRendererBackend.ARKWEB;
       }
 
+      if (parsed.lyricSourcePref === LyricSourcePref.TTML) { this.lyricSourcePref = LyricSourcePref.TTML; }
+      else if (parsed.lyricSourcePref === LyricSourcePref.QQ) { this.lyricSourcePref = LyricSourcePref.QQ; }
+      else if (parsed.lyricSourcePref === LyricSourcePref.KUGOU) { this.lyricSourcePref = LyricSourcePref.KUGOU; }
+      else if (parsed.lyricSourcePref === LyricSourcePref.NETEASE) { this.lyricSourcePref = LyricSourcePref.NETEASE; }
+      else if (parsed.lyricSourcePref === LyricSourcePref.SODA) { this.lyricSourcePref = LyricSourcePref.SODA; }
+      else if (parsed.lyricSourcePref === LyricSourcePref.LRCLIB) { this.lyricSourcePref = LyricSourcePref.LRCLIB; }
+
+      if (typeof parsed.autoBackfillTranslation === 'boolean') {
+        this.autoBackfillTranslation = parsed.autoBackfillTranslation;
+      }
+      if (parsed.engineConfig !== undefined) {
+        this.engineConfig = new EngineConfig(parsed.engineConfig);
+      }
+      if (parsed.trackLyricPrefs !== undefined) {
+        const keys = Object.keys(parsed.trackLyricPrefs);
+        for (let i = 0; i < keys.length; i++) {
+          this.trackLyricPrefs.set(keys[i], parsed.trackLyricPrefs[keys[i]] as LyricSourcePref);
+        }
+      }
+      if (parsed.trackChineseModes !== undefined) {
+        const keys = Object.keys(parsed.trackChineseModes);
+        for (let i = 0; i < keys.length; i++) {
+          this.trackChineseModes.set(keys[i], parsed.trackChineseModes[keys[i]] as ChineseScriptMode);
+        }
+      }
+      if (parsed.manualGlowByTrack !== undefined) {
+        const keys = Object.keys(parsed.manualGlowByTrack);
+        for (let i = 0; i < keys.length; i++) {
+          const arr = parsed.manualGlowByTrack[keys[i]];
+          if (Array.isArray(arr)) {
+            this.manualGlowByTrack.set(
+              keys[i],
+              arr.map((m: ManualGlowMarkData) => new ManualGlowMark(m.lineKey, m.phrase))
+            );
+          }
+        }
+      }
+
       if (Array.isArray(parsed.searchHistory)) {
         this.searchHistory = parsed.searchHistory.slice(0, 20);
       }
@@ -1525,6 +1863,15 @@ export class PlayerStore {
   }
 
   private saveSettings(): void {
+    const trackLyricObj: Record<string, string> = {};
+    this.trackLyricPrefs.forEach((v: LyricSourcePref, k: string) => { trackLyricObj[k] = v; });
+    const trackScriptObj: Record<string, string> = {};
+    this.trackChineseModes.forEach((v: ChineseScriptMode, k: string) => { trackScriptObj[k] = v; });
+    const manualGlowObj: Record<string, ManualGlowMarkData[]> = {};
+    this.manualGlowByTrack.forEach((list: ManualGlowMark[], k: string) => {
+      manualGlowObj[k] = list.map((m: ManualGlowMark) => m.toJSON());
+    });
+
     const data: SettingsSnapshotData = {
       sourcePolicy: this.sourcePolicy.toJSON(),
       neteaseQuality: this.neteaseQuality,
@@ -1532,12 +1879,17 @@ export class PlayerStore {
       kugouQuality: this.kugouQuality,
       bilibiliQuality: this.bilibiliQuality,
       lyricSourcePref: this.lyricSourcePref,
+      autoBackfillTranslation: this.autoBackfillTranslation,
       stageRendererBackend: this.stageRendererBackend,
       stageRenderProfile: this.stageRenderProfile,
+      engineConfig: this.engineConfig.toJSON(),
       hapticMode: this.hapticMode,
       searchHistory: this.searchHistory,
       desktopLyricEnabled: this.desktopLyricEnabled,
-      bridgeHost: this.bridgeHost
+      bridgeHost: this.bridgeHost,
+      trackLyricPrefs: trackLyricObj,
+      trackChineseModes: trackScriptObj,
+      manualGlowByTrack: manualGlowObj
     };
     this.settingsWriter.writeImmediate(JSON.stringify(data, null, 2));
   }

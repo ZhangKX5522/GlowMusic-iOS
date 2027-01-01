@@ -1,0 +1,6 @@
+{
+  "name": "liblumia_stage.so",
+  "types": "./index.d.ts",
+  "version": "1.0.0",
+  "description": "Lumia NDK OpenGL ES 3.0 120Hz fluid velvet stage native module."
+}

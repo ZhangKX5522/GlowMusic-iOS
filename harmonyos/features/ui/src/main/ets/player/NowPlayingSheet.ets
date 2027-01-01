@@ -1,27 +1,40 @@
 import { AVCastPicker, AVCastPickerStyle } from '@kit.AVSessionKit';
 import {
   formatTimeMMSS,
+  getLyricSourceLabel,
+  getLyricSourceShortLabel,
   HapticsManager,
+  LyricSourcePref,
   monotonicTimeSec,
   PlaybackProgressAnchor,
   PlayerLayout,
   PlayerStore,
-  RepeatMode,
-  SimpleLyricPreviewLine
+  RepeatMode
 } from 'lumia_core';
+import { NativeLyricStageView } from '../stage/NativeLyricStageView';
 import { LumiaTokens } from '../theme/DesignTokens';
 import { ArtworkThumbnail } from '../theme/GlassComponents';
 import { LumiaSymbols } from '../theme/SymbolMap';
+import { ManualGlowEditorSheet } from './ManualGlowEditorSheet';
 
 const PODCAST_RATES: number[] = [0.75, 1.0, 1.25, 1.5, 2.0];
+const ALL_LYRIC_PREFS: LyricSourcePref[] = [
+  LyricSourcePref.AUTO,
+  LyricSourcePref.TTML,
+  LyricSourcePref.QQ,
+  LyricSourcePref.KUGOU,
+  LyricSourcePref.NETEASE,
+  LyricSourcePref.SODA,
+  LyricSourcePref.LRCLIB
+];
 
 /**
- * 全屏沉浸式播放页（Phase 2 底座版，Phase 5 将无缝替换为 120Hz NDK OpenGL ES 3.0 舞台）：
- * - 固定沉浸深色态 + 动态 6 色暗丝绒流光背景；
- * - 单调平滑进度条（PlaybackProgressAnchor，严格同步翻转 elapsed / -remaining）；
- * - 封面态 ⇄ 逐行歌词预览态切换（含点击歌词行立即跳转开播、暂停缩至 0.85× 弹簧）；
- * - 歌曲模式（上一曲/播放/下一曲）与播客模式（-15s / 播放 / +30s + 倍速胶囊）自适应切换；
- * - 集成鸿蒙原生 `AVCastPicker` 音频投播/蓝牙路由切换器。
+ * 全屏沉浸式播放页（Phase 4 完整版）：
+ * - 全屏底层挂载 `NativeLyricStageView`（C++20 NDK OpenGL ES 3.0 四层旋转流体背景 + 120Hz displaySync 逐字扫光舞台）；
+ * - 封面态 ⇄ 逐字歌词态双形态无缝切换；
+ * - 歌词态底部提供玻璃「译」开关、单曲词源切换（TTML/QQ/酷狗/网易云/汽水/LRCLIB）、智能繁简切换与手动长音特效编辑器；
+ * - 120Hz 拖动进度条实时预览逐字歌词与同步翻转时间标签；
+ * - 集成原生 `AVCastPicker` 音频投播/蓝牙路由切换器。
  */
 @ComponentV2
 export struct NowPlayingSheet {
@@ -33,6 +46,9 @@ export struct NowPlayingSheet {
   @Local displayPosSec: number = 0;
   @Local isScrubbing: boolean = false;
   @Local scrubPosSec: number = 0;
+  @Local isLyricToolsOpen: boolean = false;
+  @Local isManualGlowOpen: boolean = false;
+  @Local chromeDimmed: boolean = false;
   private clockTimerId: number = -1;
 
   aboutToAppear(): void {
@@ -41,7 +57,7 @@ export struct NowPlayingSheet {
       if (!this.isScrubbing) {
         this.displayPosSec = this.store.progressAnchor.interpolatedTime(monotonicTimeSec());
       }
-    }, 60);
+    }, 50);
   }
 
   aboutToDisappear(): void {
@@ -53,17 +69,6 @@ export struct NowPlayingSheet {
 
   private effectivePosSec(): number {
     return this.isScrubbing ? this.scrubPosSec : this.displayPosSec;
-  }
-
-  private activeLyricIndex(posSec: number): number {
-    const lines = this.store.inlineLyrics;
-    let active = -1;
-    for (let i = 0; i < lines.length; i++) {
-      if (posSec >= lines[i].startSec - 0.08) {
-        active = i;
-      }
-    }
-    return active;
   }
 
   private cyclePlaybackRate(): void {
@@ -79,12 +84,12 @@ export struct NowPlayingSheet {
     this.store.setPlaybackRate(PODCAST_RATES[nextIdx]);
   }
 
-  private paletteStops(): [ResourceColor, number][] {
-    const colors = this.store.activePalette.colors;
-    const c0 = colors.length > 0 ? colors[0] : '#1C1B33';
-    const c1 = colors.length > 1 ? colors[1] : '#30234A';
-    const c2 = colors.length > 4 ? colors[4] : '#10121B';
-    return [[c0, 0.0], [c1, 0.48], [c2, 1.0]];
+  private hasTranslationsInCurrentLyrics(): boolean {
+    const lines = this.store.parsedLyrics;
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].translation.length > 0) { return true; }
+    }
+    return false;
   }
 
   @Builder
@@ -94,80 +99,303 @@ export struct NowPlayingSheet {
       .fontColor([LumiaTokens.PLAYER_TEXT_SECONDARY])
   }
 
-  build() {
-    Stack() {
-      // 动态暗丝绒流体底色
-      Column()
-        .width('100%')
-        .height('100%')
-        .linearGradient({
-          angle: 155,
-          colors: this.paletteStops()
+  @Builder
+  lyricToolsSheet() {
+    Column({ space: 14 }) {
+      Row() {
+        Text('词源与歌词选项')
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(LumiaTokens.TEXT_PRIMARY)
+          .layoutWeight(1)
+
+        Button({ type: ButtonType.Circle }) {
+          SymbolGlyph(LumiaSymbols.XMARK)
+            .fontSize(16)
+            .fontColor([LumiaTokens.TEXT_SECONDARY])
+        }
+        .width(34)
+        .height(34)
+        .backgroundColor(LumiaTokens.CHIP_BG)
+        .onClick(() => {
+          this.isLyricToolsOpen = false;
+        })
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 16 })
+
+      if (this.store.lyricStatusText.length > 0) {
+        Text(this.store.lyricStatusText)
+          .fontSize(13)
+          .fontColor(LumiaTokens.TEXT_SECONDARY)
+          .width('100%')
+          .padding({ left: 20, right: 20 })
+      }
+
+      // 单曲词源切换胶囊
+      Flex({ wrap: FlexWrap.Wrap }) {
+        ForEach(
+          ALL_LYRIC_PREFS,
+          (pref: LyricSourcePref) => {
+            Button({ type: ButtonType.Capsule }) {
+              Text(getLyricSourceLabel(pref))
+                .fontSize(13)
+                .fontColor(
+                  this.store.lyricSourcePrefForTrack(this.store.currentTrack) === pref
+                    ? '#FFFFFFFF'
+                    : LumiaTokens.TEXT_PRIMARY
+                )
+                .padding({ left: 12, right: 12, top: 7, bottom: 7 })
+            }
+            .margin({ right: 8, bottom: 8 })
+            .backgroundColor(
+              this.store.lyricSourcePrefForTrack(this.store.currentTrack) === pref
+                ? LumiaTokens.ACCENT
+                : LumiaTokens.CARD_BG
+            )
+            .onClick(() => {
+              if (this.store.currentTrack !== undefined) {
+                HapticsManager.selection();
+                this.store.setTrackLyricSourcePref(this.store.currentTrack, pref);
+                this.isLyricToolsOpen = false;
+              }
+            })
+          },
+          (pref: LyricSourcePref) => pref
+        )
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20 })
+
+      // 快捷操作行：重新匹配 · 繁简切换 · 手动长音特效
+      Row({ space: 10 }) {
+        Button({ type: ButtonType.Capsule }) {
+          Text('重新匹配')
+            .fontSize(13)
+            .fontWeight(600)
+            .fontColor(LumiaTokens.TEXT_PRIMARY)
+        }
+        .layoutWeight(1)
+        .height(40)
+        .backgroundColor(LumiaTokens.CARD_BG)
+        .onClick(() => {
+          if (this.store.currentTrack !== undefined) {
+            HapticsManager.tap();
+            this.store.loadLyricsForTrack(this.store.currentTrack, true);
+            this.isLyricToolsOpen = false;
+          }
         })
 
-      Column() {
-        // 顶栏（下拉把手 + 标题 + 收藏）
-        Row() {
-          Button({ type: ButtonType.Circle }) {
-            SymbolGlyph(LumiaSymbols.CHEVRON_DOWN)
-              .fontSize(18)
-              .fontColor([LumiaTokens.PLAYER_TEXT_PRIMARY])
-          }
-          .width(36)
-          .height(36)
-          .backgroundColor(LumiaTokens.PLAYER_GLASS_BG)
-          .onClick(() => {
-            HapticsManager.selection();
-            this.onDismiss();
-          })
-
-          Column({ space: 2 }) {
-            Text(
-              this.store.currentQualityBadge.length > 0
-                ? `${this.store.currentTrack?.backendBadge ?? 'Lumia'} · ${this.store.currentQualityBadge}`
-                : (this.store.currentTrack?.backendBadge ?? 'Lumia')
-            )
-              .fontSize(12)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(LumiaTokens.PLAYER_TEXT_SECONDARY)
-              .maxLines(1)
-            if (this.store.playlists.activePlaylist !== undefined) {
-              Text(this.store.playlists.activePlaylist.name)
-                .fontSize(11)
-                .fontColor(LumiaTokens.PLAYER_TEXT_MUTED)
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-            }
+        if (this.store.chineseScriptToggleAction(this.store.currentTrack) !== undefined) {
+          Button({ type: ButtonType.Capsule }) {
+            Text(this.store.chineseScriptToggleAction(this.store.currentTrack)?.title ?? '繁简')
+              .fontSize(13)
+              .fontWeight(600)
+              .fontColor(LumiaTokens.TEXT_PRIMARY)
           }
           .layoutWeight(1)
-          .alignItems(HorizontalAlign.Center)
-
-          Button({ type: ButtonType.Circle }) {
-            SymbolGlyph(
-              this.store.currentTrack !== undefined && this.store.isTrackLiked(this.store.currentTrack)
-                ? LumiaSymbols.STAR_FILL
-                : LumiaSymbols.STAR
-            )
-              .fontSize(18)
-              .fontColor([
-                this.store.currentTrack !== undefined && this.store.isTrackLiked(this.store.currentTrack)
-                  ? LumiaTokens.ACCENT_HEX
-                  : LumiaTokens.PLAYER_TEXT_PRIMARY
-              ])
-          }
-          .width(36)
-          .height(36)
-          .backgroundColor(LumiaTokens.PLAYER_GLASS_BG)
+          .height(40)
+          .backgroundColor(LumiaTokens.CARD_BG)
           .onClick(() => {
-            if (this.store.currentTrack !== undefined) {
-              this.store.toggleFavorite(this.store.currentTrack);
+            const track = this.store.currentTrack;
+            const act = this.store.chineseScriptToggleAction(track);
+            if (track !== undefined && act !== undefined) {
+              HapticsManager.selection();
+              this.store.setTrackChineseScriptMode(track, act.targetMode);
+              this.isLyricToolsOpen = false;
             }
           })
         }
-        .width('100%')
-        .padding({ left: 20, right: 20, top: Math.max(16, this.topSafeVp), bottom: 12 })
 
-        // 主体区：封面态 ⇄ 歌词预览态
+        Button({ type: ButtonType.Capsule }) {
+          Text('手动长音')
+            .fontSize(13)
+            .fontWeight(600)
+            .fontColor(LumiaTokens.ACCENT)
+        }
+        .layoutWeight(1)
+        .height(40)
+        .backgroundColor(LumiaTokens.CHIP_BG)
+        .onClick(() => {
+          this.isLyricToolsOpen = false;
+          this.isManualGlowOpen = true;
+        })
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20, bottom: 24 })
+    }
+    .width('100%')
+    .backgroundColor(LumiaTokens.PAGE_BG)
+  }
+
+  @Builder
+  manualGlowSheetBuilder() {
+    ManualGlowEditorSheet({
+      store: this.store,
+      onClose: () => {
+        this.isManualGlowOpen = false;
+      }
+    })
+  }
+
+  build() {
+    Stack() {
+      // 全屏原生 120Hz GPU 流体背景 + 逐字扫光舞台
+      NativeLyricStageView({
+        store: this.store,
+        isScrubbing: this.isScrubbing,
+        scrubPosSec: this.scrubPosSec,
+        topInsetVp: Math.max(16, this.topSafeVp) + 74,
+        bottomInsetVp: this.chromeDimmed ? (Math.max(20, this.bottomSafeVp) + 72) : (Math.max(20, this.bottomSafeVp) + 216),
+        onSeekToLine: (timeSec: number) => {
+          this.store.seek(timeSec);
+          if (!this.store.isPlaying) {
+            this.store.togglePlayPause(true);
+          }
+        },
+        onTapEmptyStage: () => {
+          if (this.store.playerLayout === PlayerLayout.LYRICS) {
+            this.chromeDimmed = !this.chromeDimmed;
+          }
+        }
+      })
+
+      Column() {
+        // 顶栏：封面态为常规下拉+信息+收藏；歌词态为紧凑专辑封面+歌名歌手+收藏
+        if (this.store.playerLayout === PlayerLayout.LYRICS) {
+          Row({ space: 12 }) {
+            ArtworkThumbnail({
+              artworkUrl: this.store.currentTrack?.artworkUrl ?? '',
+              sizeVp: 52,
+              radiusVp: 10,
+              isPodcast: this.store.currentTrack?.isPodcastEpisode ?? false
+            })
+              .onClick(() => {
+                HapticsManager.selection();
+                this.chromeDimmed = false;
+                this.store.setPlayerLayout(PlayerLayout.COVER);
+              })
+
+            Column({ space: 2 }) {
+              Text(this.store.currentTrack?.title ?? '未在播放')
+                .fontSize(16)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(LumiaTokens.PLAYER_TEXT_PRIMARY)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+              Text(
+                this.store.lyricSourceLabel.length > 0
+                  ? `${this.store.currentTrack?.artist ?? ''} · ${this.store.lyricSourceLabel}`
+                  : (this.store.currentTrack?.artist ?? '')
+              )
+                .fontSize(12)
+                .fontColor(LumiaTokens.PLAYER_TEXT_SECONDARY)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph(
+                this.store.currentTrack !== undefined && this.store.isTrackLiked(this.store.currentTrack)
+                  ? LumiaSymbols.STAR_FILL
+                  : LumiaSymbols.STAR
+              )
+                .fontSize(17)
+                .fontColor([
+                  this.store.currentTrack !== undefined && this.store.isTrackLiked(this.store.currentTrack)
+                    ? LumiaTokens.ACCENT_HEX
+                    : LumiaTokens.PLAYER_TEXT_PRIMARY
+                ])
+            }
+            .width(34)
+            .height(34)
+            .backgroundColor(LumiaTokens.PLAYER_GLASS_BG)
+            .onClick(() => {
+              if (this.store.currentTrack !== undefined) {
+                this.store.toggleFavorite(this.store.currentTrack);
+              }
+            })
+
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph(LumiaSymbols.CHEVRON_DOWN)
+                .fontSize(17)
+                .fontColor([LumiaTokens.PLAYER_TEXT_PRIMARY])
+            }
+            .width(34)
+            .height(34)
+            .backgroundColor(LumiaTokens.PLAYER_GLASS_BG)
+            .onClick(() => {
+              HapticsManager.selection();
+              this.onDismiss();
+            })
+          }
+          .width('100%')
+          .padding({ left: 20, right: 20, top: Math.max(16, this.topSafeVp), bottom: 8 })
+        } else {
+          Row() {
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph(LumiaSymbols.CHEVRON_DOWN)
+                .fontSize(18)
+                .fontColor([LumiaTokens.PLAYER_TEXT_PRIMARY])
+            }
+            .width(36)
+            .height(36)
+            .backgroundColor(LumiaTokens.PLAYER_GLASS_BG)
+            .onClick(() => {
+              HapticsManager.selection();
+              this.onDismiss();
+            })
+
+            Column({ space: 2 }) {
+              Text(
+                this.store.currentQualityBadge.length > 0
+                  ? `${this.store.currentTrack?.backendBadge ?? 'Lumia'} · ${this.store.currentQualityBadge}`
+                  : (this.store.currentTrack?.backendBadge ?? 'Lumia')
+              )
+                .fontSize(12)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(LumiaTokens.PLAYER_TEXT_SECONDARY)
+                .maxLines(1)
+              if (this.store.playlists.activePlaylist !== undefined) {
+                Text(this.store.playlists.activePlaylist.name)
+                  .fontSize(11)
+                  .fontColor(LumiaTokens.PLAYER_TEXT_MUTED)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+              }
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Center)
+
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph(
+                this.store.currentTrack !== undefined && this.store.isTrackLiked(this.store.currentTrack)
+                  ? LumiaSymbols.STAR_FILL
+                  : LumiaSymbols.STAR
+              )
+                .fontSize(18)
+                .fontColor([
+                  this.store.currentTrack !== undefined && this.store.isTrackLiked(this.store.currentTrack)
+                    ? LumiaTokens.ACCENT_HEX
+                    : LumiaTokens.PLAYER_TEXT_PRIMARY
+                ])
+            }
+            .width(36)
+            .height(36)
+            .backgroundColor(LumiaTokens.PLAYER_GLASS_BG)
+            .onClick(() => {
+              if (this.store.currentTrack !== undefined) {
+                this.store.toggleFavorite(this.store.currentTrack);
+              }
+            })
+          }
+          .width('100%')
+          .padding({ left: 20, right: 20, top: Math.max(16, this.topSafeVp), bottom: 12 })
+        }
+
+        // 中部主体：封面态展示呼吸大封面；歌词态透明穿透让底层 120Hz 舞台承接全部触控
         if (this.store.playerLayout === PlayerLayout.COVER) {
           Column() {
             ArtworkThumbnail({
@@ -193,98 +421,9 @@ export struct NowPlayingSheet {
           .justifyContent(FlexAlign.Center)
           .alignItems(HorizontalAlign.Center)
         } else {
-          // 歌词态顶部紧凑抬头 + 同步歌词预览列表（Phase 5 将升级为 NDK 120Hz GPU 舞台）
-          Column({ space: 14 }) {
-            Row({ space: 12 }) {
-              ArtworkThumbnail({
-                artworkUrl: this.store.currentTrack?.artworkUrl ?? '',
-                sizeVp: 56,
-                radiusVp: 10,
-                isPodcast: this.store.currentTrack?.isPodcastEpisode ?? false
-              })
-              Column({ space: 3 }) {
-                Text(this.store.currentTrack?.title ?? '未在播放')
-                  .fontSize(17)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(LumiaTokens.PLAYER_TEXT_PRIMARY)
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                Text(this.store.currentTrack?.artist ?? '')
-                  .fontSize(13)
-                  .fontColor(LumiaTokens.PLAYER_TEXT_SECONDARY)
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-              }
-              .alignItems(HorizontalAlign.Start)
-              .layoutWeight(1)
-            }
-            .width('100%')
-            .padding({ left: 24, right: 24 })
-
-            if (this.store.inlineLyrics.length === 0) {
-              Column({ space: 8 }) {
-                Text('暂无内嵌逐字歌词')
-                  .fontSize(16)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(LumiaTokens.PLAYER_TEXT_SECONDARY)
-                Text('多源逐字歌词竞速与 120Hz OpenGL ES 舞台将于 Phase 5 启用')
-                  .fontSize(12)
-                  .fontColor(LumiaTokens.PLAYER_TEXT_MUTED)
-              }
-              .width('100%')
-              .layoutWeight(1)
-              .justifyContent(FlexAlign.Center)
-            } else {
-              List({ space: 18 }) {
-                ForEach(
-                  this.store.inlineLyrics,
-                  (line: SimpleLyricPreviewLine, idx: number) => {
-                    ListItem() {
-                      Column({ space: 4 }) {
-                        Text(line.text)
-                          .fontSize(idx === this.activeLyricIndex(this.effectivePosSec()) ? 25 : 21)
-                          .fontWeight(FontWeight.Bold)
-                          .fontColor(
-                            idx === this.activeLyricIndex(this.effectivePosSec())
-                              ? '#FFFFFFFF'
-                              : '#66FFFFFF'
-                          )
-                          .textAlign(line.isRightAligned ? TextAlign.End : TextAlign.Start)
-                          .width('100%')
-                          .animation({ curve: LumiaTokens.springA() })
-
-                        if (this.store.showTranslation && line.translation.length > 0) {
-                          Text(line.translation)
-                            .fontSize(14)
-                            .fontColor(
-                              idx === this.activeLyricIndex(this.effectivePosSec())
-                                ? '#CCFFFFFF'
-                                : '#48FFFFFF'
-                            )
-                            .textAlign(line.isRightAligned ? TextAlign.End : TextAlign.Start)
-                            .width('100%')
-                        }
-                      }
-                      .width('100%')
-                      .padding({ left: 24, right: 24, top: 4, bottom: 4 })
-                      .onClick(() => {
-                        HapticsManager.tap();
-                        this.store.seek(line.startSec);
-                        if (!this.store.isPlaying) {
-                          this.store.togglePlayPause(true);
-                        }
-                      })
-                    }
-                  },
-                  (line: SimpleLyricPreviewLine, idx: number) => `${idx}_${line.startSec}`
-                )
-              }
-              .width('100%')
-              .layoutWeight(1)
-            }
-          }
-          .width('100%')
-          .layoutWeight(1)
+          Blank()
+            .layoutWeight(1)
+            .hitTestBehavior(HitTestMode.None)
         }
 
         // 封面态歌名与歌手区
@@ -325,155 +464,195 @@ export struct NowPlayingSheet {
           .padding({ left: 26, right: 26, bottom: 14 })
         }
 
-        // 单调平滑进度条与同步翻转时间标签
-        Column({ space: 6 }) {
-          Slider({
-            value: this.effectivePosSec(),
-            min: 0,
-            max: Math.max(1, this.store.durationSec),
-            step: 0.1,
-            style: SliderStyle.OutSet
-          })
-            .blockColor('#FFFFFFFF')
-            .trackColor('#36FFFFFF')
-            .selectedColor('#FFFFFFFF')
-            .trackThickness(4)
-            .onChange((val: number, mode: SliderChangeMode) => {
-              if (mode === SliderChangeMode.Begin || mode === SliderChangeMode.Moving) {
-                this.isScrubbing = true;
-                this.scrubPosSec = val;
-              } else {
-                this.isScrubbing = false;
-                this.displayPosSec = val;
-                this.store.seek(val);
+        // 歌词态左下翻译 & 词源浮层条
+        if (this.store.playerLayout === PlayerLayout.LYRICS && !this.chromeDimmed) {
+          Row({ space: 8 }) {
+            if (this.hasTranslationsInCurrentLyrics()) {
+              Button({ type: ButtonType.Capsule }) {
+                Text('译')
+                  .fontSize(13)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(this.store.showTranslation ? '#111114' : '#E6FFFFFF')
+                  .padding({ left: 12, right: 12, top: 5, bottom: 5 })
               }
+              .backgroundColor(this.store.showTranslation ? '#EBFFFFFF' : LumiaTokens.PLAYER_GLASS_BG)
+              .onClick(() => {
+                HapticsManager.selection();
+                this.store.showTranslation = !this.store.showTranslation;
+              })
+            }
+
+            Button({ type: ButtonType.Capsule }) {
+              Text(getLyricSourceShortLabel(this.store.lyricSourcePrefForTrack(this.store.currentTrack)))
+                .fontSize(12)
+                .fontWeight(600)
+                .fontColor('#E6FFFFFF')
+                .padding({ left: 12, right: 12, top: 5, bottom: 5 })
+            }
+            .backgroundColor(LumiaTokens.PLAYER_GLASS_BG)
+            .onClick(() => {
+              HapticsManager.selection();
+              this.isLyricToolsOpen = true;
             })
 
-          Row() {
-            Text(
-              formatTimeMMSS(
-                PlaybackProgressAnchor.displayTimeComponents(
-                  this.effectivePosSec(),
-                  this.store.durationSec
-                ).elapsedSec
+            Blank()
+          }
+          .width('100%')
+          .padding({ left: 24, right: 24, bottom: 6 })
+        }
+
+        // 播控区（歌词沉浸隐藏态仅留底栏三键）
+        if (this.store.playerLayout === PlayerLayout.COVER || !this.chromeDimmed) {
+          // 单调平滑进度条与同步翻转时间标签
+          Column({ space: 6 }) {
+            Slider({
+              value: this.effectivePosSec(),
+              min: 0,
+              max: Math.max(1, this.store.durationSec),
+              step: 0.1,
+              style: SliderStyle.OutSet
+            })
+              .blockColor('#FFFFFFFF')
+              .trackColor('#36FFFFFF')
+              .selectedColor('#FFFFFFFF')
+              .trackThickness(4)
+              .onChange((val: number, mode: SliderChangeMode) => {
+                if (mode === SliderChangeMode.Begin || mode === SliderChangeMode.Moving) {
+                  this.isScrubbing = true;
+                  this.scrubPosSec = val;
+                } else {
+                  this.isScrubbing = false;
+                  this.displayPosSec = val;
+                  this.store.seek(val);
+                }
+              })
+
+            Row() {
+              Text(
+                formatTimeMMSS(
+                  PlaybackProgressAnchor.displayTimeComponents(
+                    this.effectivePosSec(),
+                    this.store.durationSec
+                  ).elapsedSec
+                )
               )
-            )
-              .fontSize(12)
-              .fontColor(LumiaTokens.PLAYER_TEXT_SECONDARY)
-              .fontFeature('"tnum" 1')
+                .fontSize(12)
+                .fontColor(LumiaTokens.PLAYER_TEXT_SECONDARY)
+                .fontFeature('"tnum" 1')
+
+              Blank()
+
+              Text(
+                `-${formatTimeMMSS(
+                  PlaybackProgressAnchor.displayTimeComponents(
+                    this.effectivePosSec(),
+                    this.store.durationSec
+                  ).remainingSec
+                )}`
+              )
+                .fontSize(12)
+                .fontColor(LumiaTokens.PLAYER_TEXT_SECONDARY)
+                .fontFeature('"tnum" 1')
+            }
+            .width('100%')
+            .padding({ left: 4, right: 4 })
+          }
+          .width('100%')
+          .padding({ left: 22, right: 22, bottom: 14 })
+
+          // 播控主按钮行
+          Row() {
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph(LumiaSymbols.SHUFFLE)
+                .fontSize(18)
+                .fontColor([this.store.isShuffled ? LumiaTokens.ACCENT_HEX : LumiaTokens.PLAYER_TEXT_SECONDARY])
+            }
+            .width(42)
+            .height(42)
+            .backgroundColor(Color.Transparent)
+            .onClick(() => {
+              this.store.toggleShuffle();
+            })
 
             Blank()
 
-            Text(
-              `-${formatTimeMMSS(
-                PlaybackProgressAnchor.displayTimeComponents(
-                  this.effectivePosSec(),
-                  this.store.durationSec
-                ).remainingSec
-              )}`
-            )
-              .fontSize(12)
-              .fontColor(LumiaTokens.PLAYER_TEXT_SECONDARY)
-              .fontFeature('"tnum" 1')
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph(
+                this.store.currentTrack?.isPodcastEpisode === true
+                  ? LumiaSymbols.GOBACKWARD_15
+                  : LumiaSymbols.BACKWARD_END
+              )
+                .fontSize(28)
+                .fontColor([LumiaTokens.PLAYER_TEXT_PRIMARY])
+            }
+            .width(56)
+            .height(56)
+            .backgroundColor(Color.Transparent)
+            .onClick(() => {
+              if (this.store.currentTrack?.isPodcastEpisode === true) {
+                this.store.skipBy(-15);
+              } else {
+                this.store.playPrevious();
+              }
+            })
+
+            Blank()
+
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph(this.store.isPlaying ? LumiaSymbols.PAUSE_FILL : LumiaSymbols.PLAY_FILL)
+                .fontSize(32)
+                .fontColor(['#111114'])
+            }
+            .width(66)
+            .height(66)
+            .backgroundColor('#FFFFFFFF')
+            .onClick(() => {
+              this.store.togglePlayPause();
+            })
+
+            Blank()
+
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph(
+                this.store.currentTrack?.isPodcastEpisode === true
+                  ? LumiaSymbols.GOFORWARD_30
+                  : LumiaSymbols.FORWARD_END
+              )
+                .fontSize(28)
+                .fontColor([LumiaTokens.PLAYER_TEXT_PRIMARY])
+            }
+            .width(56)
+            .height(56)
+            .backgroundColor(Color.Transparent)
+            .onClick(() => {
+              if (this.store.currentTrack?.isPodcastEpisode === true) {
+                this.store.skipBy(30);
+              } else {
+                this.store.playNext(true);
+              }
+            })
+
+            Blank()
+
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph(LumiaSymbols.forRepeat(this.store.repeatMode))
+                .fontSize(18)
+                .fontColor([
+                  this.store.repeatMode !== RepeatMode.OFF
+                    ? LumiaTokens.ACCENT_HEX
+                    : LumiaTokens.PLAYER_TEXT_SECONDARY
+                ])
+            }
+            .width(42)
+            .height(42)
+            .backgroundColor(Color.Transparent)
+            .onClick(() => {
+              this.store.cycleRepeatMode();
+            })
           }
           .width('100%')
-          .padding({ left: 4, right: 4 })
+          .padding({ left: 26, right: 26, bottom: 18 })
         }
-        .width('100%')
-        .padding({ left: 22, right: 22, bottom: 18 })
-
-        // 播控主按钮行（歌曲 / 播客自适应）
-        Row() {
-          Button({ type: ButtonType.Circle }) {
-            SymbolGlyph(LumiaSymbols.SHUFFLE)
-              .fontSize(18)
-              .fontColor([this.store.isShuffled ? LumiaTokens.ACCENT_HEX : LumiaTokens.PLAYER_TEXT_SECONDARY])
-          }
-          .width(42)
-          .height(42)
-          .backgroundColor(Color.Transparent)
-          .onClick(() => {
-            this.store.toggleShuffle();
-          })
-
-          Blank()
-
-          Button({ type: ButtonType.Circle }) {
-            SymbolGlyph(
-              this.store.currentTrack?.isPodcastEpisode === true
-                ? LumiaSymbols.GOBACKWARD_15
-                : LumiaSymbols.BACKWARD_END
-            )
-              .fontSize(28)
-              .fontColor([LumiaTokens.PLAYER_TEXT_PRIMARY])
-          }
-          .width(56)
-          .height(56)
-          .backgroundColor(Color.Transparent)
-          .onClick(() => {
-            if (this.store.currentTrack?.isPodcastEpisode === true) {
-              this.store.skipBy(-15);
-            } else {
-              this.store.playPrevious();
-            }
-          })
-
-          Blank()
-
-          Button({ type: ButtonType.Circle }) {
-            SymbolGlyph(this.store.isPlaying ? LumiaSymbols.PAUSE_FILL : LumiaSymbols.PLAY_FILL)
-              .fontSize(32)
-              .fontColor(['#111114'])
-          }
-          .width(68)
-          .height(68)
-          .backgroundColor('#FFFFFFFF')
-          .onClick(() => {
-            this.store.togglePlayPause();
-          })
-
-          Blank()
-
-          Button({ type: ButtonType.Circle }) {
-            SymbolGlyph(
-              this.store.currentTrack?.isPodcastEpisode === true
-                ? LumiaSymbols.GOFORWARD_30
-                : LumiaSymbols.FORWARD_END
-            )
-              .fontSize(28)
-              .fontColor([LumiaTokens.PLAYER_TEXT_PRIMARY])
-          }
-          .width(56)
-          .height(56)
-          .backgroundColor(Color.Transparent)
-          .onClick(() => {
-            if (this.store.currentTrack?.isPodcastEpisode === true) {
-              this.store.skipBy(30);
-            } else {
-              this.store.playNext(true);
-            }
-          })
-
-          Blank()
-
-          Button({ type: ButtonType.Circle }) {
-            SymbolGlyph(LumiaSymbols.forRepeat(this.store.repeatMode))
-              .fontSize(18)
-              .fontColor([
-                this.store.repeatMode !== RepeatMode.OFF
-                  ? LumiaTokens.ACCENT_HEX
-                  : LumiaTokens.PLAYER_TEXT_SECONDARY
-              ])
-          }
-          .width(42)
-          .height(42)
-          .backgroundColor(Color.Transparent)
-          .onClick(() => {
-            this.store.cycleRepeatMode();
-          })
-        }
-        .width('100%')
-        .padding({ left: 26, right: 26, bottom: 22 })
 
         // 底部三键：歌词开关 · 原生 AVCastPicker 音频路由 · 待播队列
         Row() {
@@ -495,6 +674,7 @@ export struct NowPlayingSheet {
           )
           .onClick(() => {
             HapticsManager.selection();
+            this.chromeDimmed = false;
             this.store.setPlayerLayout(
               this.store.playerLayout === PlayerLayout.COVER
                 ? PlayerLayout.LYRICS
@@ -535,8 +715,25 @@ export struct NowPlayingSheet {
       }
       .width('100%')
       .height('100%')
+      .hitTestBehavior(HitTestMode.Transparent)
     }
     .width('100%')
     .height('100%')
+    .bindSheet($$this.isLyricToolsOpen, this.lyricToolsSheet(), {
+      height: SheetSize.FIT_CONTENT,
+      dragBar: true,
+      backgroundColor: LumiaTokens.PAGE_BG,
+      onDisappear: () => {
+        this.isLyricToolsOpen = false;
+      }
+    })
+    .bindSheet($$this.isManualGlowOpen, this.manualGlowSheetBuilder(), {
+      height: SheetSize.LARGE,
+      dragBar: true,
+      backgroundColor: LumiaTokens.PAGE_BG,
+      onDisappear: () => {
+        this.isManualGlowOpen = false;
+      }
+    })
   }
 }
