@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 /// 沉浸式艺人主页（对照原版设计：全出血顶部人物头图渐隐融入动态色底、i/播放/收藏圆钮、最新发布、歌曲排行、代表专辑、专辑、单曲与 EP）
 struct ArtistDetailView: View {

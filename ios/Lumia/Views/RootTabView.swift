@@ -1,5 +1,10 @@
 import SwiftUI
+import UniformTypeIdentifiers
+#if os(iOS)
 import UIKit
+#elseif os(macOS)
+import AppKit
+#endif
 
 /// iPad 侧边栏导航项：
 /// - 顶部主入口：搜索 / 主页 / 播放列表
@@ -23,6 +28,8 @@ private enum IPadSidebarItem: Hashable {
 struct RootTabView: View {
     @Environment(PlayerStore.self) private var player
     @Environment(LibraryStore.self) private var library
+    @Environment(PlaylistStore.self) private var playlists
+    @Environment(LocalAudioStore.self) private var localAudio
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -31,27 +38,44 @@ struct RootTabView: View {
     @State private var selectedTab: AppTab = .library
     @State private var selectedSidebarItem: IPadSidebarItem = .recentlyAdded
     @State private var hasRunStartupBootstrap: Bool = false
+    #if os(iOS)
     @State private var zoomPresenter = ZoomPlayerPresenter()
+    #else
+    @State private var showMacSettingsSheet: Bool = false
+    @State private var showMacFileImporter: Bool = false
+    @State private var isDropTargeted: Bool = false
+    @State private var macMiniBarWidth: CGFloat = 696
+    #endif
     @State private var showMiniQueueSheet: Bool = false
 
     private var isRegularWidth: Bool {
-        horizontalSizeClass == .regular && verticalSizeClass == .regular
+        #if os(macOS)
+        return true
+        #else
+        return horizontalSizeClass == .regular && verticalSizeClass == .regular
+        #endif
     }
 
     var body: some View {
         Group {
+            #if os(macOS)
+            macOSMainShellView
+            #else
             if isRegularWidth {
                 iPadSidebarTabView
             } else {
                 compactPhoneTabView
             }
+            #endif
         }
         .overlay(alignment: .top) {
             if !player.isPlayerExpanded, let notice = player.statusBanner {
                 Text(notice)
                     .font(.callout)
-                    .padding(12)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
                     .background(.regularMaterial, in: Capsule())
+                    .padding(.top, 12)
                     .padding(.horizontal)
                     .allowsHitTesting(false)
             }
@@ -59,6 +83,9 @@ struct RootTabView: View {
         .sheet(isPresented: $showMiniQueueSheet) {
             QueueSheetView()
                 .preferredColorScheme(.dark)
+                #if os(macOS)
+                .frame(minWidth: 440, minHeight: 520)
+                #endif
         }
         .onChange(of: player.sourcePolicy) { _, policy in
             if case .platform(let p) = selectedSidebarItem, !policy.isPlatformEnabled(p) {
@@ -79,6 +106,7 @@ struct RootTabView: View {
         .onChange(of: selectedSidebarItem) { _, _ in
             HapticsManager.shared.tabChanged()
         }
+        #if os(iOS)
         .onChange(of: player.isPlayerExpanded) { _, expanded in
             zoomPresenter.syncPresentation(
                 isExpanded: expanded,
@@ -86,6 +114,7 @@ struct RootTabView: View {
                 library: library
             )
         }
+        #endif
         .task {
             guard !hasRunStartupBootstrap else { return }
             hasRunStartupBootstrap = true
@@ -94,6 +123,7 @@ struct RootTabView: View {
             applyDebugLaunchArgumentsIfNeeded()
             #endif
             await player.bootstrap()
+            #if os(iOS)
             if player.isPlayerExpanded {
                 zoomPresenter.syncPresentation(
                     isExpanded: true,
@@ -101,6 +131,7 @@ struct RootTabView: View {
                     library: library
                 )
             }
+            #endif
         }
         .onChange(of: scenePhase) { oldPhase, phase in
             if phase == .active {
@@ -115,6 +146,277 @@ struct RootTabView: View {
         }
     }
 
+    #if os(macOS)
+    // MARK: - macOS 原生桌面窗口壳（液态玻璃侧边栏 + 居中悬浮迷你播控 + 全窗口沉浸双栏播放页 + Finder 拖拽入库）
+
+    private var macOSMainShellView: some View {
+        ZStack {
+            NavigationSplitView {
+                List(selection: Binding<IPadSidebarItem?>(
+                    get: { selectedSidebarItem },
+                    set: { if let v = $0 { selectedSidebarItem = v } }
+                )) {
+                    Section {
+                        Label("搜索", systemImage: "magnifyingglass")
+                            .tag(IPadSidebarItem.search)
+                        Label("发现", systemImage: "safari")
+                            .tag(IPadSidebarItem.home)
+                        Label("播放列表", systemImage: "music.note.list")
+                            .tag(IPadSidebarItem.playlists)
+                    }
+
+                    Section("资料库") {
+                        Label("本地音乐", systemImage: "internaldrive.fill")
+                            .tag(IPadSidebarItem.localMusic)
+                        Label("下载管理", systemImage: "arrow.down.circle.fill")
+                            .tag(IPadSidebarItem.downloads)
+                        Label("我的收藏", systemImage: "star.fill")
+                            .tag(IPadSidebarItem.recentlyAdded)
+                        Label("最近播放", systemImage: "clock.arrow.circlepath")
+                            .tag(IPadSidebarItem.recentlyPlayed)
+                        Label("喜爱歌曲", systemImage: "heart.fill")
+                            .tag(IPadSidebarItem.favorites)
+                    }
+
+                    if !player.sourcePolicy.enabledSyncPlatforms.isEmpty {
+                        Section("平台曲库") {
+                            ForEach(player.sourcePolicy.enabledSyncPlatforms) { platform in
+                                Label(platform.shortName, systemImage: platform.systemIcon)
+                                    .tag(IPadSidebarItem.platform(platform))
+                            }
+                        }
+                    }
+                }
+                .listStyle(.sidebar)
+                .navigationSplitViewColumnWidth(min: 204, ideal: 228, max: 272)
+                .safeAreaInset(edge: .bottom) {
+                    VStack(spacing: 0) {
+                        Divider().opacity(0.45)
+                        Button {
+                            showMacSettingsSheet = true
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "gearshape")
+                                    .font(.system(size: 14, weight: .medium))
+                                Text("设置")
+                                    .font(.subheadline.weight(.medium))
+                                Spacer()
+                                Text("⌘,")
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            } detail: {
+                macOSDetailContent
+                    .id(selectedSidebarItem)
+                    .overlay(alignment: .bottom) {
+                        if !player.isPlayerExpanded {
+                            MiniPlayerBarView(
+                                isSystemDarkMode: colorScheme == .dark,
+                                isRegularWide: macMiniBarWidth >= PlayerLayout.wideBarMinimum,
+                                onOpenQueue: { showMiniQueueSheet = true }
+                            )
+                            .frame(height: 64)
+                            .frame(maxWidth: 696)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { macMiniBarWidth = $0 }
+                            .glassEffect(.regular.interactive(), in: .capsule)
+                            .padding(.horizontal, 24)
+                            .padding(.bottom, 14)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                    }
+            }
+            .opacity(player.isPlayerExpanded ? 0 : 1)
+            .allowsHitTesting(!player.isPlayerExpanded)
+
+            // 全窗口沉浸双栏播放页（复用 120Hz 原生 Metal 逐字舞台 + 左封面 5 键播控）
+            if player.isPlayerExpanded {
+                NowPlayingSheetView {
+                    withAnimation(.spring(duration: 0.34, bounce: 0.04)) {
+                        player.isPlayerExpanded = false
+                    }
+                }
+                .ignoresSafeArea()
+                .transition(.opacity.combined(with: .scale(scale: 0.975)))
+                .zIndex(100)
+            }
+
+            // Finder 拖入音频 / 整张无损专辑文件夹引导浮层
+            if isDropTargeted {
+                ZStack {
+                    Color.black.opacity(0.28)
+                    VStack(spacing: 12) {
+                        Image(systemName: "square.and.arrow.down.on.square.fill")
+                            .font(.system(size: 38, weight: .medium))
+                            .foregroundStyle(Color.accentColor)
+                        Text("松开导入本地音乐或专辑文件夹")
+                            .font(.title3.weight(.semibold))
+                        Text("拖入整个文件夹时将自动按文件夹名生成播放列表")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 36)
+                    .padding(.vertical, 28)
+                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                }
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .zIndex(200)
+            }
+        }
+        .animation(.spring(duration: 0.34, bounce: 0.04), value: player.isPlayerExpanded)
+        .toolbarVisibility(player.isPlayerExpanded ? .hidden : .visible, for: .windowToolbar)
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
+            handleMacFileDrop(providers: providers)
+        }
+        .fileImporter(
+            isPresented: $showMacFileImporter,
+            allowedContentTypes: [.audio, .folder],
+            allowsMultipleSelection: true
+        ) { result in
+            guard case .success(let urls) = result, !urls.isEmpty else { return }
+            Task { @MainActor in
+                await importMacURLs(urls)
+            }
+        }
+        .sheet(isPresented: $showMacSettingsSheet) {
+            SettingsSheetView()
+                .frame(minWidth: 560, idealWidth: 640, minHeight: 540, idealHeight: 680)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .lumiaMacFocusSearch)) { _ in
+            selectedSidebarItem = .search
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .lumiaMacImportLocalFiles)) { _ in
+            showMacFileImporter = true
+        }
+    }
+
+    @ViewBuilder
+    private var macOSDetailContent: some View {
+        switch selectedSidebarItem {
+        case .search:
+            SearchView(isSelectedTab: true)
+        case .home:
+            HomeView(isSelectedTab: true)
+        case .playlists:
+            PlaylistsView(isSelectedTab: true)
+        case .localMusic:
+            NavigationStack {
+                LocalLibraryView(showInlineHeader: true)
+            }
+        case .downloads:
+            NavigationStack {
+                DownloadsManagerView(showInlineHeader: true)
+            }
+        case .recentlyAdded:
+            IPadRecentlyAddedView(
+                isSelectedTab: true,
+                onOpenSearch: { selectedSidebarItem = .search }
+            )
+        case .recentlyPlayed:
+            IPadLibraryTrackListRootView(
+                title: "最近播放",
+                showsRecent: true,
+                emptyText: "播放过的歌曲会记录在这里。",
+                isSelectedTab: true
+            )
+        case .favorites:
+            IPadLibraryTrackListRootView(
+                title: "喜爱歌曲",
+                showsRecent: false,
+                emptyText: "点＋或在歌曲菜单中选择「添加到资料库」。",
+                isSelectedTab: true
+            )
+        case .platform(let platform):
+            IPadPlatformPlaylistHubView(
+                platform: platform,
+                isSelectedTab: true
+            )
+        }
+    }
+
+    private func handleMacFileDrop(providers: [NSItemProvider]) -> Bool {
+        let matching = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+        guard !matching.isEmpty else { return false }
+        Task { @MainActor in
+            var urls: [URL] = []
+            for provider in matching {
+                if let url: URL = await withCheckedContinuation({ cont in
+                    provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                        if let data = item as? Data, let u = URL(dataRepresentation: data, relativeTo: nil) {
+                            cont.resume(returning: u)
+                        } else if let u = item as? URL {
+                            cont.resume(returning: u)
+                        } else {
+                            cont.resume(returning: nil)
+                        }
+                    }
+                }) {
+                    urls.append(url)
+                }
+            }
+            if !urls.isEmpty {
+                await importMacURLs(urls)
+            }
+        }
+        return true
+    }
+
+    private func importMacURLs(_ urls: [URL]) async {
+        var totalImported = 0
+        var createdPlaylists = 0
+        var looseFiles: [URL] = []
+
+        for url in urls {
+            var isDir: ObjCBool = false
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
+                let folderName = url.lastPathComponent
+                let report = await localAudio.importURLs([url])
+                if !report.importedTracks.isEmpty {
+                    totalImported += report.importedTracks.count
+                    let existing = playlists.playlists.first { $0.name == folderName }
+                    if let existing {
+                        playlists.addTracks(report.importedTracks, to: existing.id)
+                    } else {
+                        playlists.createPlaylist(name: folderName, kind: .music, initialTracks: report.importedTracks)
+                        createdPlaylists += 1
+                    }
+                }
+            } else {
+                looseFiles.append(url)
+            }
+        }
+
+        if !looseFiles.isEmpty {
+            let report = await localAudio.importURLs(looseFiles)
+            totalImported += report.importedTracks.count
+        }
+
+        if totalImported > 0 {
+            if createdPlaylists > 0 {
+                player.showTransientBanner("已导入 \(totalImported) 首本地曲目并生成 \(createdPlaylists) 个播放列表")
+            } else {
+                player.showTransientBanner("已导入 \(totalImported) 首本地曲目")
+            }
+            selectedSidebarItem = .localMusic
+        } else {
+            player.showTransientBanner("未发现新的可导入音频文件")
+        }
+    }
+    #endif
+
+    #if os(iOS)
     // MARK: - iPhone 紧凑底栏（资料库 → 播放列表 → 发现 → 搜索）
 
     private var compactPhoneTabView: some View {
@@ -266,6 +568,7 @@ struct RootTabView: View {
         }
         .tabViewStyle(.sidebarAdaptable)
     }
+    #endif
 
     #if DEBUG
     private func applyDebugLaunchArgumentsIfNeeded() {
@@ -295,6 +598,7 @@ struct RootTabView: View {
     #endif
 }
 
+#if os(iOS)
 /// 仅在紧凑宽度（iPhone / 分屏窄窗）启用原生 `.tabViewBottomAccessory`，兼容 iOS 26.0 与 iOS 26.1+
 private struct CompactBottomAccessoryModifier: ViewModifier {
     let isEnabled: Bool
@@ -1031,3 +1335,4 @@ private final class NowPlayingSheetAnimator: NSObject, UIViewControllerAnimatedT
         }
     }
 }
+#endif

@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 /// 纯净搜索 Tab：
 /// - 顶部常驻液态玻璃搜索框，打开即可直接输入（无需下拉呼出）
@@ -206,6 +210,7 @@ struct SearchView: View {
                         : (player.sourcePolicy.enableBilibili ? "歌曲、艺人、UP 主" : "歌曲、艺人"),
                     text: $query
                 )
+                .textFieldStyle(.plain)
                 .focused($isSearchFocused)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -298,7 +303,7 @@ struct SearchView: View {
     }
 
     private func dismissKeyboard() {
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        LumiaPlatform.dismissKeyboard()
     }
 
     private func consumePendingRouteIfActive(_ target: CatalogRouteTarget?) {

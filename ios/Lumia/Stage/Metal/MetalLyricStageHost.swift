@@ -3,6 +3,7 @@ import Metal
 import MetalKit
 import QuartzCore
 import SwiftUI
+#if os(iOS)
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
 
@@ -67,11 +68,75 @@ private final class MetalPressHighlightGestureRecognizer: UIGestureRecognizer {
         }
     }
 }
+#elseif os(macOS)
+import AppKit
+
+/// macOS 原生 MTKView 宿主：承接触控板双指丝滑滚词、鼠标滚轮惯性与左键按压高亮/点词跳转
+final class LumiaMacMTKView: MTKView {
+    var onScrollDelta: ((Double, Bool) -> Void)?
+    var onScrollPhaseBegan: (() -> Void)?
+    var onScrollPhaseEnded: (() -> Void)?
+    var onPointerDown: ((CGPoint) -> Void)?
+    var onPointerUp: ((CGPoint, Bool) -> Void)?
+    var onBoundsResized: (() -> Void)?
+
+    private var dragStartPoint: CGPoint?
+    private var didMoveBeyondTap: Bool = false
+
+    private func topLeftPoint(for event: NSEvent) -> CGPoint {
+        let raw = convert(event.locationInWindow, from: nil)
+        return CGPoint(x: raw.x, y: bounds.height - raw.y)
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        onBoundsResized?()
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        if event.phase == .began {
+            onScrollPhaseBegan?()
+        }
+        let rawDelta = event.hasPreciseScrollingDeltas ? -Double(event.scrollingDeltaY) : (-Double(event.scrollingDeltaY) * 18.0)
+        if abs(rawDelta) > 0.01 {
+            onScrollDelta?(rawDelta, event.hasPreciseScrollingDeltas)
+        }
+        if event.phase == .ended || event.phase == .cancelled || event.momentumPhase == .ended {
+            onScrollPhaseEnded?()
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let pt = topLeftPoint(for: event)
+        dragStartPoint = pt
+        didMoveBeyondTap = false
+        onPointerDown?(pt)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = dragStartPoint else { return }
+        let pt = topLeftPoint(for: event)
+        if hypot(pt.x - start.x, pt.y - start.y) > 8.0 {
+            didMoveBeyondTap = true
+            onPointerUp?(pt, false)
+            dragStartPoint = nil
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let pt = topLeftPoint(for: event)
+        let shouldTap = !didMoveBeyondTap && dragStartPoint != nil
+        dragStartPoint = nil
+        didMoveBeyondTap = false
+        onPointerUp?(pt, shouldTap)
+    }
+}
+#endif
 
 // MARK: - 原生 Metal 120Hz 歌词舞台控制器与 MTKView 宿主
 
 @MainActor
-final class MetalLyricStageController: NSObject, MTKViewDelegate, UIGestureRecognizerDelegate {
+final class MetalLyricStageController: NSObject, MTKViewDelegate {
     var onReady: (() -> Void)?
     var onSeek: ((Double, String) -> Void)?
     var onPalette: ((String, [String]) -> Void)?
@@ -97,9 +162,11 @@ final class MetalLyricStageController: NSObject, MTKViewDelegate, UIGestureRecog
     /// F29: 封面稳态隐藏歌词层时暂停滚动弹簧积分，恢复时按当前媒体时刻一次重锚定
     private var isLyricsScrollSuspended: Bool = false
     private(set) var scrollStepCount: Int = 0
+    #if os(iOS)
     private weak var panGesture: UIPanGestureRecognizer?
     private weak var tapGesture: UITapGestureRecognizer?
     private weak var pressHighlightGesture: MetalPressHighlightGestureRecognizer?
+    #endif
 
     // 曲目与状态
     private var currentTrackId: String = ""
@@ -128,7 +195,7 @@ final class MetalLyricStageController: NSObject, MTKViewDelegate, UIGestureRecog
     private var widescreenLayout: Bool = false
     private var pausedVisual: Bool = true
     /// 应用前后台 GPU 执行许可标志：在 willResignActive / didEnterBackground 瞬间立即阻断 Metal 提交，避免后台 GPU 拒单花屏
-    private var isAppActiveForGPU: Bool = (UIApplication.shared.applicationState != .background)
+    private var isAppActiveForGPU: Bool = !LumiaPlatform.isApplicationBackgrounded
     private var lifecycleObservers: [NSObjectProtocol] = []
 
     // 原版全屏与底部唤出热区状态（对齐 SyncedLyricsViewController.isFullScreen / bottomTapAreaHeight / mode）
@@ -173,6 +240,7 @@ final class MetalLyricStageController: NSObject, MTKViewDelegate, UIGestureRecog
 
     private func installAppLifecycleObservers() {
         let nc = NotificationCenter.default
+        #if os(iOS)
         let willResign = nc.addObserver(
             forName: UIApplication.willResignActiveNotification,
             object: nil,
@@ -219,6 +287,36 @@ final class MetalLyricStageController: NSObject, MTKViewDelegate, UIGestureRecog
             }
         }
         lifecycleObservers = [willResign, didEnterBg, memWarn, willEnterFg, didBecomeActive]
+        #elseif os(macOS)
+        let didHide = nc.addObserver(
+            forName: NSApplication.didHideNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.handleAppBackgrounding(releaseOffscreenTextures: false)
+            }
+        }
+        let didUnhide = nc.addObserver(
+            forName: NSApplication.didUnhideNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.handleAppForegrounding()
+            }
+        }
+        let didBecomeActive = nc.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.handleAppForegrounding()
+            }
+        }
+        lifecycleObservers = [didHide, didUnhide, didBecomeActive]
+        #endif
     }
 
     private func handleAppBackgrounding(releaseOffscreenTextures: Bool) {
@@ -252,19 +350,50 @@ final class MetalLyricStageController: NSObject, MTKViewDelegate, UIGestureRecog
         }
 
         let device = MTLCreateSystemDefaultDevice()
+        #if os(iOS)
         let view = MTKView(frame: CGRect(x: 0, y: 0, width: 402, height: 874), device: device)
+        view.isOpaque = true
+        view.backgroundColor = UIColor(red: 0.06, green: 0.06, blue: 0.09, alpha: 1.0)
+        view.contentScaleFactor = targetContentScale()
+        #else
+        let view = LumiaMacMTKView(frame: CGRect(x: 0, y: 0, width: 1120, height: 760), device: device)
+        view.wantsLayer = true
+        view.layer?.backgroundColor = NSColor(red: 0.06, green: 0.06, blue: 0.09, alpha: 1.0).cgColor
+        view.layer?.isOpaque = true
+        view.layer?.contentsScale = targetContentScale()
+        view.onScrollPhaseBegan = { [weak self] in
+            self?.stopInertia()
+            self?.wakeInteractive(duration: 2.0)
+        }
+        view.onScrollDelta = { [weak self] deltaY, _ in
+            self?.handleMacScrollWheel(deltaY: deltaY)
+        }
+        view.onScrollPhaseEnded = { [weak self] in
+            self?.wakeInteractive(duration: 1.2)
+        }
+        view.onPointerDown = { [weak self] pt in
+            self?.handlePressDown(at: pt)
+        }
+        view.onPointerUp = { [weak self] pt, shouldTap in
+            self?.handlePressRelease(immediate: !shouldTap)
+            if shouldTap {
+                self?.handlePointTap(at: pt)
+            }
+        }
+        view.onBoundsResized = { [weak self] in
+            self?.applyLayoutAndResizeIfReady()
+        }
+        #endif
         view.colorPixelFormat = .bgra8Unorm
         view.depthStencilPixelFormat = .invalid
         view.framebufferOnly = true
-        view.isOpaque = true
-        view.backgroundColor = UIColor(red: 0.06, green: 0.06, blue: 0.09, alpha: 1.0)
         view.clearColor = MTLClearColor(red: 0.06, green: 0.06, blue: 0.09, alpha: 1.0)
         view.enableSetNeedsDisplay = false
         view.isPaused = pausedVisual || !isAppActiveForGPU
         view.preferredFramesPerSecond = targetActiveFps()
-        view.contentScaleFactor = targetContentScale()
         view.delegate = self
 
+        #if os(iOS)
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         pan.maximumNumberOfTouches = 1
         pan.cancelsTouchesInView = true
@@ -298,6 +427,7 @@ final class MetalLyricStageController: NSObject, MTKViewDelegate, UIGestureRecog
         }
         view.addGestureRecognizer(press)
         self.pressHighlightGesture = press
+        #endif
 
         self.mtkView = view
 
@@ -336,8 +466,12 @@ final class MetalLyricStageController: NSObject, MTKViewDelegate, UIGestureRecog
     // MARK: - 渲染档位与 120Hz 调度
 
     private func targetContentScale() -> CGFloat {
+        #if os(iOS)
         let traitScale = mtkView?.traitCollection.displayScale ?? 0
         let native: CGFloat = traitScale > 0 ? traitScale : 3.0
+        #else
+        let native: CGFloat = mtkView?.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+        #endif
         switch renderProfile {
         case .balanced: return min(native, 2.0)
         case .cool: return min(native, 1.5)
@@ -356,7 +490,11 @@ final class MetalLyricStageController: NSObject, MTKViewDelegate, UIGestureRecog
     func applyRenderProfile(_ profile: StageRenderProfile) {
         renderProfile = profile
         guard let view = mtkView else { return }
+        #if os(iOS)
         view.contentScaleFactor = targetContentScale()
+        #else
+        view.layer?.contentsScale = targetContentScale()
+        #endif
         wakeInteractive(duration: 1.5)
         updatePreferredFrameRate(nowPerfSec: CACurrentMediaTime())
     }
@@ -848,9 +986,17 @@ final class MetalLyricStageController: NSObject, MTKViewDelegate, UIGestureRecog
         currentViewWidth = w
         currentViewHeight = h
 
+        #if os(iOS)
         let scale = Double(view.contentScaleFactor > 0 ? view.contentScaleFactor : targetContentScale())
         let fbW = max(2, Int(round(w * scale)))
         let fbH = max(2, Int(round(h * scale)))
+        #else
+        let backingScale = Double(view.layer?.contentsScale ?? targetContentScale())
+        let scale = backingScale > 0 ? backingScale : 2.0
+        let ds = view.drawableSize
+        let fbW = ds.width > 2 ? Int(round(ds.width)) : max(2, Int(round(w * scale)))
+        let fbH = ds.height > 2 ? Int(round(ds.height)) : max(2, Int(round(h * scale)))
+        #endif
 
         let left = min(w * 0.62, max(0, leftInsetPx))
         let right = min(w * 0.4, max(0, rightInsetPx))
@@ -938,7 +1084,7 @@ final class MetalLyricStageController: NSObject, MTKViewDelegate, UIGestureRecog
     }
 
     func draw(in view: MTKView) {
-        guard !pausedVisual, isAppActiveForGPU, UIApplication.shared.applicationState != .background, let r = renderer else { return }
+        guard !pausedVisual, isAppActiveForGPU, !LumiaPlatform.isApplicationBackgrounded, let r = renderer else { return }
         let nowPerfSec = CACurrentMediaTime()
         let dtSec = min(0.05, max(0.0005, nowPerfSec - (lastFramePerfSec ?? (nowPerfSec - (1.0 / 120.0)))))
         lastFramePerfSec = nowPerfSec
@@ -1126,6 +1272,20 @@ final class MetalLyricStageController: NSObject, MTKViewDelegate, UIGestureRecog
         wakeInteractive(duration: 0.9)
     }
 
+    #if os(macOS)
+    private func handleMacScrollWheel(deltaY: Double) {
+        let now = CACurrentMediaTime()
+        guard now >= suppressScrollUntil else { return }
+        pendingTap = nil
+        scroll.setPressedLine(nil, nowPerfSec: now, immediateRelease: true)
+        scroll.applyUserScroll(deltaY: deltaY, nowPerfSec: now, direct: true)
+        lastScrollMotionPerfSec = now
+        publishBrowsing()
+        wakeInteractive(duration: 2.0)
+    }
+    #endif
+
+    #if os(iOS)
     @objc private func handlePan(_ gr: UIPanGestureRecognizer) {
         guard let view = gr.view else { return }
         let now = CACurrentMediaTime()
@@ -1156,16 +1316,12 @@ final class MetalLyricStageController: NSObject, MTKViewDelegate, UIGestureRecog
         case .ended, .cancelled, .failed:
             isTouchingPan = false
             let vy = Double(gr.velocity(in: view).y)
-            let scrollVelY = -vy // 与 UIScrollView velocity.y 同向：>0 向下翻后续歌词，<0 向上回翻前面歌词
+            let scrollVelY = -vy
             let clamped = max(-4200.0, min(4200.0, scrollVelY))
             if abs(clamped) > 60 && now >= suppressScrollUntil {
                 inertiaVelocityPtPerSec = clamped
                 wakeInteractive(duration: 2.2)
             }
-            // 对齐原版 Apple Music `scrollViewWillEndDragging(_:withVelocity:targetContentOffset:)` (0x997d28)：
-            // - 松手向上扫（scrollVelY > 45pt/s）：进入下翻态并收起播控
-            // - 松手向下扫（scrollVelY < -45pt/s）：退出下翻态并唤出播控
-            // - 慢拖停稳松手（|scrollVelY| <= 45pt/s）：保持播控当前状态不变，绝不误触发
             if gr.state == .ended && now >= suppressScrollUntil {
                 if scrollVelY > 45.0 {
                     if !isScrollingDownMode {
@@ -1184,7 +1340,11 @@ final class MetalLyricStageController: NSObject, MTKViewDelegate, UIGestureRecog
 
     @objc private func handleTap(_ gr: UITapGestureRecognizer) {
         guard gr.state == .ended, let view = gr.view else { return }
-        let pt = gr.location(in: view)
+        handlePointTap(at: gr.location(in: view))
+    }
+    #endif
+
+    private func handlePointTap(at pt: CGPoint) {
         let now = CACurrentMediaTime()
 
         // 1. 全屏隐藏态点击底部播控原占位热区（0x9819cc）：只唤出播控，绝不误触底下歌词跳句
@@ -1229,14 +1389,15 @@ final class MetalLyricStageController: NSObject, MTKViewDelegate, UIGestureRecog
         onSeek?(line.startTime, currentTrackId)
     }
 
-    // MARK: - UIGestureRecognizerDelegate
+    // MARK: - UIGestureRecognizerDelegate (via extension below on iOS)
+}
 
+#if os(iOS)
+extension MetalLyricStageController: UIGestureRecognizerDelegate {
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if gestureRecognizer === panGesture, let pan = gestureRecognizer as? UIPanGestureRecognizer, let view = pan.view {
             let loc = pan.location(in: view)
-            // 顶部 168pt 抬头区让给系统原生 Zoom 下拉收起
             if aboveLyrics(loc, forPan: true) { return false }
-            // 播控可见态底部播控区让给进度条/音量条与按钮交互，不触发底层歌词误滚
             if isInVisibleControlsArea(loc) { return false }
             let vel = pan.velocity(in: view)
             return abs(vel.y) >= abs(vel.x) * 0.65
@@ -1264,7 +1425,9 @@ final class MetalLyricStageController: NSObject, MTKViewDelegate, UIGestureRecog
         return false
     }
 }
+#endif
 
+#if os(iOS)
 struct MetalLyricStageView: UIViewRepresentable {
     let controller: MetalLyricStageController
 
@@ -1272,7 +1435,16 @@ struct MetalLyricStageView: UIViewRepresentable {
         controller.makeOrReuseMTKView()
     }
 
-    func updateUIView(_ uiView: MTKView, context: Context) {
-        // 单实例 MTKView 保活，状态由 MetalLyricStageController 增量同步
-    }
+    func updateUIView(_ uiView: MTKView, context: Context) {}
 }
+#else
+struct MetalLyricStageView: NSViewRepresentable {
+    let controller: MetalLyricStageController
+
+    func makeNSView(context: Context) -> MTKView {
+        controller.makeOrReuseMTKView()
+    }
+
+    func updateNSView(_ nsView: MTKView, context: Context) {}
+}
+#endif

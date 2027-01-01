@@ -121,7 +121,7 @@ struct DownloadsManagerView: View {
                 downloads.clearCompleted(onlyPodcasts: clearTargetPodcastsOnly)
             }
         } message: {
-            Text("将删除对应本地音频文件并释放手机存储空间，后续仍可在线播放或重新下载。")
+            Text("将删除对应本地音频文件并释放本机存储空间，后续仍可在线播放或重新下载。")
         }
     }
 
@@ -305,6 +305,7 @@ struct DownloadsManagerView: View {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
                     TextField("搜索已下载内容", text: $searchText)
+                        .textFieldStyle(.plain)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     if !searchText.isEmpty {

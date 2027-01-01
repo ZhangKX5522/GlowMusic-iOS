@@ -215,6 +215,7 @@ private struct OptionalGlassIDModifier: ViewModifier {
     }
 }
 
+#if os(iOS)
 private struct NativeRoutePickerOverlay: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
@@ -227,6 +228,21 @@ private struct NativeRoutePickerOverlay: UIViewRepresentable {
 
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
 }
+#else
+private struct NativeRoutePickerOverlay: NSViewRepresentable {
+    func makeNSView(context: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView()
+        view.isRoutePickerButtonBordered = false
+        view.setRoutePickerButtonColor(.clear, for: .normal)
+        view.setRoutePickerButtonColor(.clear, for: .normalHighlighted)
+        view.setRoutePickerButtonColor(.clear, for: .active)
+        view.setRoutePickerButtonColor(.clear, for: .activeHighlighted)
+        return view
+    }
+
+    func updateNSView(_ nsView: AVRoutePickerView, context: Context) {}
+}
+#endif
 
 func formatTimeCode(_ sec: Double) -> String {
     guard sec.isFinite, sec >= 0 else { return "0:00" }

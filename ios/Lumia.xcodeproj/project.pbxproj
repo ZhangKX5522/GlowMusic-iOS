@@ -144,6 +144,87 @@
 		DD440001EE550001FF660008 /* LumiaWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD440001EE550001FF660105 /* LumiaWidgetsBundle.swift */; };
 		DD440001EE550001FF660009 /* DownloadLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD440001EE550001FF660106 /* DownloadLiveActivityWidget.swift */; };
 		DD440001EE550001FF660010 /* LumiaWidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = DD440001EE550001FF660108 /* LumiaWidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		EE660001FF770001AA880002 /* PlatformShim.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE660001FF770001AA880001 /* PlatformShim.swift */; };
+		EE660001FF770001AA880003 /* PlatformShim.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE660001FF770001AA880001 /* PlatformShim.swift */; };
+		EE660001FF770001AA890064 /* LumiaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 032F1AB3FB26271F4CC46F07 /* LumiaApp.swift */; };
+		EE660001FF770001AA890065 /* EngineConfigModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B36114C01AFD85C8F5FF50B /* EngineConfigModel.swift */; };
+		EE660001FF770001AA890066 /* LibraryBackupModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5D3A1A667771D31EA91BB1C /* LibraryBackupModel.swift */; };
+		EE660001FF770001AA890067 /* SourcePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440101 /* SourcePolicy.swift */; };
+		EE660001FF770001AA890068 /* PlaylistModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440103 /* PlaylistModels.swift */; };
+		EE660001FF770001AA890069 /* PodcastModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440108 /* PodcastModels.swift */; };
+		EE660001FF770001AA89006A /* DownloadModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440111 /* DownloadModels.swift */; };
+		EE660001FF770001AA89006B /* TrackModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 136ECDEDC929907DF482F30C /* TrackModels.swift */; };
+		EE660001FF770001AA89006C /* ArtworkPaletteExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 934E91B929DE5F9A955CB18D /* ArtworkPaletteExtractor.swift */; };
+		EE660001FF770001AA89006D /* AudioEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C516DE05A03B6A00A7FC4C91 /* AudioEngine.swift */; };
+		EE660001FF770001AA89006E /* AudioBeatAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D45E6F708192A3B400 /* AudioBeatAnalyzer.swift */; };
+		EE660001FF770001AA89006F /* HapticsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D45E6F708192A3B420 /* HapticsManager.swift */; };
+		EE660001FF770001AA890070 /* SystemVolumeController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D45E6F708192A3B430 /* SystemVolumeController.swift */; };
+		EE660001FF770001AA890071 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D45E6F708192A3B410 /* KeychainStore.swift */; };
+		EE660001FF770001AA890072 /* BridgeAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25FB7A055F4617F6FFB0C433 /* BridgeAPIClient.swift */; };
+		EE660001FF770001AA890073 /* LibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56B2D8F865D063D3621DDA18 /* LibraryStore.swift */; };
+		EE660001FF770001AA890074 /* PlaylistStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440104 /* PlaylistStore.swift */; };
+		EE660001FF770001AA890075 /* DownloadManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440112 /* DownloadManager.swift */; };
+		EE660001FF770001AA890076 /* DownloadActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD440001EE550001FF660101 /* DownloadActivityAttributes.swift */; };
+		EE660001FF770001AA890077 /* DownloadLiveActivityCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD440001EE550001FF660102 /* DownloadLiveActivityCoordinator.swift */; };
+		EE660001FF770001AA890078 /* WiFiTransferServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD440001EE550001FF660103 /* WiFiTransferServer.swift */; };
+		EE660001FF770001AA890079 /* WiFiTransferSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD440001EE550001FF660104 /* WiFiTransferSheetView.swift */; };
+		EE660001FF770001AA89007A /* LocalAudioImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440115 /* LocalAudioImporter.swift */; };
+		EE660001FF770001AA89007B /* PlayerStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30431F8EB3DB0059AFB7AE1B /* PlayerStore.swift */; };
+		EE660001FF770001AA89007C /* PlayerCatalogCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550101 /* PlayerCatalogCoordinator.swift */; };
+		EE660001FF770001AA89007D /* PlayerPlaylistCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550102 /* PlayerPlaylistCoordinator.swift */; };
+		EE660001FF770001AA89007E /* PlayerPlaybackCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550103 /* PlayerPlaybackCoordinator.swift */; };
+		EE660001FF770001AA89007F /* PlayerLyricCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550104 /* PlayerLyricCoordinator.swift */; };
+		EE660001FF770001AA890080 /* NowPlayingControlsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550105 /* NowPlayingControlsViews.swift */; };
+		EE660001FF770001AA890081 /* NowPlayingAuxiliaryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550106 /* NowPlayingAuxiliaryViews.swift */; };
+		EE660001FF770001AA890082 /* LibraryPlatformHubViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550107 /* LibraryPlatformHubViews.swift */; };
+		EE660001FF770001AA890083 /* LibraryTrackListViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC330001DD440001EE550108 /* LibraryTrackListViews.swift */; };
+		EE660001FF770001AA890084 /* NativeLyricsCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 897D786123687E85352325B2 /* NativeLyricsCrypto.swift */; };
+		EE660001FF770001AA890085 /* NativeLyricsMatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A34FE4A2F70A9E75A422E209 /* NativeLyricsMatcher.swift */; };
+		EE660001FF770001AA890086 /* NativeLyricsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A523838011DBC5FC8033BDF /* NativeLyricsService.swift */; };
+		EE660001FF770001AA890087 /* NativeMusicHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD633CE71D6BC3BCB8C8505E /* NativeMusicHub.swift */; };
+		EE660001FF770001AA890088 /* NativeNeteaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68A292300D874EF6973CCA1B /* NativeNeteaseService.swift */; };
+		EE660001FF770001AA890089 /* NativeNeteaseService+Podcast.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440109 /* NativeNeteaseService+Podcast.swift */; };
+		EE660001FF770001AA89008A /* NativeQqService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 043C4E16461FFA123AA5662B /* NativeQqService.swift */; };
+		EE660001FF770001AA89008B /* NativeKugouService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B83E5C8F495E21B6C7D932 /* NativeKugouService.swift */; };
+		EE660001FF770001AA89008C /* NativeBilibiliService.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE550001FF660001AA770001 /* NativeBilibiliService.swift */; };
+		EE660001FF770001AA89008D /* AppleCatalogService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA110001BB220001CC330101 /* AppleCatalogService.swift */; };
+		EE660001FF770001AA89008E /* AccountLibrarySync.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA110001BB220001CC330102 /* AccountLibrarySync.swift */; };
+		EE660001FF770001AA89008F /* StagePerformance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 748284D2EA3C40B2A6A3B7A0 /* StagePerformance.swift */; };
+		EE660001FF770001AA890090 /* LyricStageWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F32CCCC8DBD87E2858FB1C09 /* LyricStageWebView.swift */; };
+		EE660001FF770001AA890091 /* MetalLyricModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54CF4F08D9BCAFEC3D23934E /* MetalLyricModels.swift */; };
+		EE660001FF770001AA890092 /* MetalLyricParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4899DF1467860E678285C71 /* MetalLyricParser.swift */; };
+		EE660001FF770001AA890093 /* MetalPlaybackClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75A1A34A3FAD6D8AEB8601A1 /* MetalPlaybackClock.swift */; };
+		EE660001FF770001AA890094 /* MetalScrollPhysics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 806A9FDCCB1286C9D6E9327C /* MetalScrollPhysics.swift */; };
+		EE660001FF770001AA890095 /* MetalLongNoteEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7345FC45E0359583FCE1444C /* MetalLongNoteEngine.swift */; };
+		EE660001FF770001AA890096 /* MetalGlyphAtlas.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA5FD357A2B988AE5C4C1780 /* MetalGlyphAtlas.swift */; };
+		EE660001FF770001AA890097 /* MetalLyricShaderSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BB227B43649AAB43EAB1AA2 /* MetalLyricShaderSource.swift */; };
+		EE660001FF770001AA890098 /* MetalLyricRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C56E02516ADC76570FC9113 /* MetalLyricRenderer.swift */; };
+		EE660001FF770001AA890099 /* MetalLyricStageHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD5EA83E5FB6D5BE6E075E80 /* MetalLyricStageHost.swift */; };
+		EE660001FF770001AA89009A /* RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E0CEFEB33DEABDF807DBF7A /* RootTabView.swift */; };
+		EE660001FF770001AA89009B /* ArtworkImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8FDD4EA543DB9000E2AC7B7 /* ArtworkImageView.swift */; };
+		EE660001FF770001AA89009C /* CatalogDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6963704E48B378118A2FF0B8 /* CatalogDetailView.swift */; };
+		EE660001FF770001AA89009D /* ArtistDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA110001BB220001CC330103 /* ArtistDetailView.swift */; };
+		EE660001FF770001AA89009E /* AlbumDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA110001BB220001CC330104 /* AlbumDetailView.swift */; };
+		EE660001FF770001AA89009F /* FluidAlbumBackgroundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B64491272A4DF78DC60EC54 /* FluidAlbumBackgroundView.swift */; };
+		EE660001FF770001AA8900A0 /* GlassHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1578A0F41AEFF239563A9FD /* GlassHelpers.swift */; };
+		EE660001FF770001AA8900A1 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D4D2E462BA25D559661B47 /* HomeView.swift */; };
+		EE660001FF770001AA8900A2 /* PlaylistsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440102 /* PlaylistsView.swift */; };
+		EE660001FF770001AA8900A3 /* PlaylistDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440105 /* PlaylistDetailView.swift */; };
+		EE660001FF770001AA8900A4 /* AddToPlaylistSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440106 /* AddToPlaylistSheet.swift */; };
+		EE660001FF770001AA8900A5 /* PodcastDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440110 /* PodcastDetailView.swift */; };
+		EE660001FF770001AA8900A6 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 213E61DCB5D044654E0185D0 /* LibraryView.swift */; };
+		EE660001FF770001AA8900A7 /* LocalLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440116 /* LocalLibraryView.swift */; };
+		EE660001FF770001AA8900A8 /* DownloadsManagerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB220001CC330001DD440113 /* DownloadsManagerView.swift */; };
+		EE660001FF770001AA8900A9 /* ManualGlowEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C083BA2925FFA546720E643D /* ManualGlowEditorSheet.swift */; };
+		EE660001FF770001AA8900AA /* MiniPlayerBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0CB91C3C96CB9449C11111E /* MiniPlayerBarView.swift */; };
+		EE660001FF770001AA8900AB /* NowPlayingSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 231E0F77C98A4F49E45A668B /* NowPlayingSheetView.swift */; };
+		EE660001FF770001AA8900AC /* QueueSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C4D670AE4D5C1D3168040B /* QueueSheetView.swift */; };
+		EE660001FF770001AA8900AD /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAD4545E0BDCF4653F5B1282 /* SearchView.swift */; };
+		EE660001FF770001AA8900AE /* SettingsSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11220D260D3C3AC73601EA0 /* SettingsSheetView.swift */; };
+		EE660001FF770001AA8900AF /* TuningView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01D26F9C7B022EFD4C8F915 /* TuningView.swift */; };
+		EE660001FF770001AA8900B0 /* PlatformShim.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE660001FF770001AA880001 /* PlatformShim.swift */; };
+		EE660001FF770001AA8900B1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3965E24B9CC6405E928A0184 /* Assets.xcassets */; };
+		EE660001FF770001AA8900B2 /* stage-ios.html in Resources */ = {isa = PBXBuildFile; fileRef = B0DFAF26283D9EFFCA0B5CF3 /* stage-ios.html */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -240,6 +321,9 @@
 		DD440001EE550001FF660106 /* DownloadLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LumiaWidgets/DownloadLiveActivityWidget.swift"; sourceTree = "<group>"; };
 		DD440001EE550001FF660107 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "LumiaWidgets/Info.plist"; sourceTree = "<group>"; };
 		DD440001EE550001FF660108 /* LumiaWidgetsExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LumiaWidgetsExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		EE660001FF770001AA880001 /* PlatformShim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformShim.swift; sourceTree = "<group>"; };
+		EE660001FF770001AA880004 /* Info-macOS.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Lumia/Info-macOS.plist"; sourceTree = "<group>"; };
+		EE660001FF770001AA880005 /* Lumia.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Lumia.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXContainerItemProxy section */
@@ -288,6 +372,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		EE660001FF770001AA880302 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -306,6 +397,7 @@
 			isa = PBXGroup;
 			children = (
 				398A910E2060FA0708907504 /* Lumia.app */,
+				EE660001FF770001AA880005 /* Lumia.app */,
 				1BD62434FA399B379C20E06A /* LumiaTests.xctest */,
 				DD440001EE550001FF660108 /* LumiaWidgetsExtension.appex */,
 			);
@@ -324,6 +416,8 @@
 			isa = PBXGroup;
 			children = (
 				032F1AB3FB26271F4CC46F07 /* LumiaApp.swift */,
+				EE660001FF770001AA880004 /* Info-macOS.plist */,
+				EE660001FF770001AA880006 /* Platform */,
 				5452117592A139FC191F4E86 /* Models */,
 				CEEDEB58252FA4AAC6F083BB /* Services */,
 				D0CE8BBB85163D366EFBEFB4 /* Services/NativeLyrics */,
@@ -542,6 +636,14 @@
 			name = LumiaWidgets;
 			sourceTree = "<group>";
 		};
+		EE660001FF770001AA880006 /* Platform */ = {
+			isa = PBXGroup;
+			children = (
+				EE660001FF770001AA880001 /* PlatformShim.swift */,
+			);
+			path = "Lumia/Platform";
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -596,6 +698,23 @@
 			productReference = DD440001EE550001FF660108 /* LumiaWidgetsExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		EE660001FF770001AA880300 /* LumiaMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EE660001FF770001AA880310 /* Build configuration list for PBXNativeTarget "LumiaMac" */;
+			buildPhases = (
+				EE660001FF770001AA880301 /* Sources */,
+				EE660001FF770001AA880302 /* Frameworks */,
+				EE660001FF770001AA880303 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LumiaMac;
+			productName = Lumia;
+			productReference = EE660001FF770001AA880005 /* Lumia.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -628,6 +747,7 @@
 				911C5582B75B82805B2E6B6E /* Lumia */,
 				6DE12E9612B370E02DC86A3C /* LumiaTests */,
 				DD440001EE550001FF660300 /* LumiaWidgetsExtension */,
+				EE660001FF770001AA880300 /* LumiaMac */,
 			);
 		};
 /* End PBXProject section */
@@ -657,6 +777,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		EE660001FF770001AA880303 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EE660001FF770001AA8900B1 /* Assets.xcassets in Resources */,
+				EE660001FF770001AA8900B2 /* stage-ios.html in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -664,6 +793,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				EE660001FF770001AA880002 /* PlatformShim.swift in Sources */,
 				25ED436591C1B0F74387CAAE /* LumiaApp.swift in Sources */,
 				BB156AAB21086C68F8A61684 /* EngineConfigModel.swift in Sources */,
 				4E5F9003D45DC1481685893C /* LibraryBackupModel.swift in Sources */,
@@ -747,6 +877,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				EE660001FF770001AA880003 /* PlatformShim.swift in Sources */,
 				05F57303DE10C15FE07C7AF2 /* EngineConfigModel.swift in Sources */,
 				C95A6A0D89360D094541F9BE /* LibraryBackupModel.swift in Sources */,
 				BB220001CC330001DD440002 /* SourcePolicy.swift in Sources */,
@@ -811,6 +942,90 @@
 				DD440001EE550001FF660003 /* DownloadActivityAttributes.swift in Sources */,
 				DD440001EE550001FF660008 /* LumiaWidgetsBundle.swift in Sources */,
 				DD440001EE550001FF660009 /* DownloadLiveActivityWidget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EE660001FF770001AA880301 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EE660001FF770001AA8900B0 /* PlatformShim.swift in Sources */,
+				EE660001FF770001AA890064 /* LumiaApp.swift in Sources */,
+				EE660001FF770001AA890065 /* EngineConfigModel.swift in Sources */,
+				EE660001FF770001AA890066 /* LibraryBackupModel.swift in Sources */,
+				EE660001FF770001AA890067 /* SourcePolicy.swift in Sources */,
+				EE660001FF770001AA890068 /* PlaylistModels.swift in Sources */,
+				EE660001FF770001AA890069 /* PodcastModels.swift in Sources */,
+				EE660001FF770001AA89006A /* DownloadModels.swift in Sources */,
+				EE660001FF770001AA89006B /* TrackModels.swift in Sources */,
+				EE660001FF770001AA89006C /* ArtworkPaletteExtractor.swift in Sources */,
+				EE660001FF770001AA89006D /* AudioEngine.swift in Sources */,
+				EE660001FF770001AA89006E /* AudioBeatAnalyzer.swift in Sources */,
+				EE660001FF770001AA89006F /* HapticsManager.swift in Sources */,
+				EE660001FF770001AA890070 /* SystemVolumeController.swift in Sources */,
+				EE660001FF770001AA890071 /* KeychainStore.swift in Sources */,
+				EE660001FF770001AA890072 /* BridgeAPIClient.swift in Sources */,
+				EE660001FF770001AA890073 /* LibraryStore.swift in Sources */,
+				EE660001FF770001AA890074 /* PlaylistStore.swift in Sources */,
+				EE660001FF770001AA890075 /* DownloadManager.swift in Sources */,
+				EE660001FF770001AA890076 /* DownloadActivityAttributes.swift in Sources */,
+				EE660001FF770001AA890077 /* DownloadLiveActivityCoordinator.swift in Sources */,
+				EE660001FF770001AA890078 /* WiFiTransferServer.swift in Sources */,
+				EE660001FF770001AA890079 /* WiFiTransferSheetView.swift in Sources */,
+				EE660001FF770001AA89007A /* LocalAudioImporter.swift in Sources */,
+				EE660001FF770001AA89007B /* PlayerStore.swift in Sources */,
+				EE660001FF770001AA89007C /* PlayerCatalogCoordinator.swift in Sources */,
+				EE660001FF770001AA89007D /* PlayerPlaylistCoordinator.swift in Sources */,
+				EE660001FF770001AA89007E /* PlayerPlaybackCoordinator.swift in Sources */,
+				EE660001FF770001AA89007F /* PlayerLyricCoordinator.swift in Sources */,
+				EE660001FF770001AA890080 /* NowPlayingControlsViews.swift in Sources */,
+				EE660001FF770001AA890081 /* NowPlayingAuxiliaryViews.swift in Sources */,
+				EE660001FF770001AA890082 /* LibraryPlatformHubViews.swift in Sources */,
+				EE660001FF770001AA890083 /* LibraryTrackListViews.swift in Sources */,
+				EE660001FF770001AA890084 /* NativeLyricsCrypto.swift in Sources */,
+				EE660001FF770001AA890085 /* NativeLyricsMatcher.swift in Sources */,
+				EE660001FF770001AA890086 /* NativeLyricsService.swift in Sources */,
+				EE660001FF770001AA890087 /* NativeMusicHub.swift in Sources */,
+				EE660001FF770001AA890088 /* NativeNeteaseService.swift in Sources */,
+				EE660001FF770001AA890089 /* NativeNeteaseService+Podcast.swift in Sources */,
+				EE660001FF770001AA89008A /* NativeQqService.swift in Sources */,
+				EE660001FF770001AA89008B /* NativeKugouService.swift in Sources */,
+				EE660001FF770001AA89008C /* NativeBilibiliService.swift in Sources */,
+				EE660001FF770001AA89008D /* AppleCatalogService.swift in Sources */,
+				EE660001FF770001AA89008E /* AccountLibrarySync.swift in Sources */,
+				EE660001FF770001AA89008F /* StagePerformance.swift in Sources */,
+				EE660001FF770001AA890090 /* LyricStageWebView.swift in Sources */,
+				EE660001FF770001AA890091 /* MetalLyricModels.swift in Sources */,
+				EE660001FF770001AA890092 /* MetalLyricParser.swift in Sources */,
+				EE660001FF770001AA890093 /* MetalPlaybackClock.swift in Sources */,
+				EE660001FF770001AA890094 /* MetalScrollPhysics.swift in Sources */,
+				EE660001FF770001AA890095 /* MetalLongNoteEngine.swift in Sources */,
+				EE660001FF770001AA890096 /* MetalGlyphAtlas.swift in Sources */,
+				EE660001FF770001AA890097 /* MetalLyricShaderSource.swift in Sources */,
+				EE660001FF770001AA890098 /* MetalLyricRenderer.swift in Sources */,
+				EE660001FF770001AA890099 /* MetalLyricStageHost.swift in Sources */,
+				EE660001FF770001AA89009A /* RootTabView.swift in Sources */,
+				EE660001FF770001AA89009B /* ArtworkImageView.swift in Sources */,
+				EE660001FF770001AA89009C /* CatalogDetailView.swift in Sources */,
+				EE660001FF770001AA89009D /* ArtistDetailView.swift in Sources */,
+				EE660001FF770001AA89009E /* AlbumDetailView.swift in Sources */,
+				EE660001FF770001AA89009F /* FluidAlbumBackgroundView.swift in Sources */,
+				EE660001FF770001AA8900A0 /* GlassHelpers.swift in Sources */,
+				EE660001FF770001AA8900A1 /* HomeView.swift in Sources */,
+				EE660001FF770001AA8900A2 /* PlaylistsView.swift in Sources */,
+				EE660001FF770001AA8900A3 /* PlaylistDetailView.swift in Sources */,
+				EE660001FF770001AA8900A4 /* AddToPlaylistSheet.swift in Sources */,
+				EE660001FF770001AA8900A5 /* PodcastDetailView.swift in Sources */,
+				EE660001FF770001AA8900A6 /* LibraryView.swift in Sources */,
+				EE660001FF770001AA8900A7 /* LocalLibraryView.swift in Sources */,
+				EE660001FF770001AA8900A8 /* DownloadsManagerView.swift in Sources */,
+				EE660001FF770001AA8900A9 /* ManualGlowEditorSheet.swift in Sources */,
+				EE660001FF770001AA8900AA /* MiniPlayerBarView.swift in Sources */,
+				EE660001FF770001AA8900AB /* NowPlayingSheetView.swift in Sources */,
+				EE660001FF770001AA8900AC /* QueueSheetView.swift in Sources */,
+				EE660001FF770001AA8900AD /* SearchView.swift in Sources */,
+				EE660001FF770001AA8900AE /* SettingsSheetView.swift in Sources */,
+				EE660001FF770001AA8900AF /* TuningView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -982,6 +1197,64 @@
 			};
 			name = Release;
 		};
+		EE660001FF770001AA880311 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 45;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Lumia/Info-macOS.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 4.5.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.lumia.music.macos;
+				PRODUCT_NAME = Lumia;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		EE660001FF770001AA880312 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 45;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Lumia/Info-macOS.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 4.5.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.lumia.music.macos;
+				PRODUCT_NAME = Lumia;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1020,6 +1293,15 @@
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
+		};
+		EE660001FF770001AA880310 /* Build configuration list for PBXNativeTarget "LumiaMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EE660001FF770001AA880311 /* Debug */,
+				EE660001FF770001AA880312 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
 	};

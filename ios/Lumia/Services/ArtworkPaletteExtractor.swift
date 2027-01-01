@@ -1,8 +1,13 @@
 import CryptoKit
+import CoreText
 import Foundation
 import ImageIO
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 /// 用户可配置的封面与歌词本地缓存上限
 enum MediaCacheLimitOption: Int64, Codable, CaseIterable, Identifiable, Sendable {
@@ -111,6 +116,7 @@ actor ArtworkCacheActor {
         var res = URLResourceValues()
         res.isExcludedFromBackup = true
         try? dirURL.setResourceValues(res)
+        #if os(iOS)
         self.memoryWarningObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.didReceiveMemoryWarningNotification,
             object: nil,
@@ -118,6 +124,7 @@ actor ArtworkCacheActor {
         ) { [weak self] _ in
             Task { await self?.handleMemoryWarning() }
         }
+        #endif
     }
 
     deinit {
@@ -591,6 +598,7 @@ actor ArtworkCacheActor {
         guard maxSide > limit, pxW > 0, pxH > 0 else { return image }
         let ratio = limit / maxSide
         let targetSize = CGSize(width: max(1, (pxW * ratio).rounded()), height: max(1, (pxH * ratio).rounded()))
+        #if os(iOS)
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1.0
         fmt.opaque = true
@@ -598,7 +606,32 @@ actor ArtworkCacheActor {
         return renderer.image { _ in
             image.draw(in: CGRect(origin: .zero, size: targetSize))
         }
+        #else
+        return Self.scaleCGImage(image, to: targetSize) ?? image
+        #endif
     }
+
+    #if os(macOS)
+    private nonisolated static func scaleCGImage(_ image: NSImage, to targetSize: CGSize) -> NSImage? {
+        guard let cg = image.cgImage else { return nil }
+        let w = max(1, Int(targetSize.width.rounded()))
+        let h = max(1, Int(targetSize.height.rounded()))
+        let cs = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: nil,
+            width: w,
+            height: h,
+            bitsPerComponent: 8,
+            bytesPerRow: w * 4,
+            space: cs,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let out = ctx.makeImage() else { return nil }
+        return NSImage(cgImage: out, size: NSSize(width: w, height: h))
+    }
+    #endif
 
     func registerNativeImage(
         _ image: UIImage,
@@ -748,6 +781,7 @@ actor ArtworkCacheActor {
     nonisolated static func encodeDataUrl(_ image: UIImage) -> String? {
         // 压缩至 256px（scale = 1.0 避免 3× Retina 屏膨胀 9 倍像素）供 WebGL2 调色板快速提取，减少桥接负载
         let target = CGSize(width: 256, height: 256)
+        #if os(iOS)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1.0
         format.opaque = true
@@ -755,16 +789,15 @@ actor ArtworkCacheActor {
         let scaled = renderer.image { _ in
             image.draw(in: CGRect(origin: .zero, size: target))
         }
+        #else
+        let scaled = Self.scaleCGImage(image, to: target) ?? image
+        #endif
         guard let jpeg = scaled.jpegData(compressionQuality: 0.78) else { return nil }
         return "data:image/jpeg;base64,\(jpeg.base64EncodedString())"
     }
 
     nonisolated static func renderDemoArtwork(scheme: String) -> UIImage {
         let size = CGSize(width: 512, height: 512)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1.0
-        format.opaque = true
-        let renderer = UIGraphicsImageRenderer(size: size, format: format)
         let isCrimson = scheme.contains("crimson")
         let colors: [UIColor] = isCrimson
             ? [
@@ -780,8 +813,7 @@ actor ArtworkCacheActor {
                 UIColor(red: 0.62, green: 0.26, blue: 0.44, alpha: 1),
             ]
 
-        return renderer.image { ctx in
-            let cg = ctx.cgContext
+        let drawArtwork: (CGContext) -> Void = { cg in
             let space = CGColorSpaceCreateDeviceRGB()
             if let grad = CGGradient(
                 colorsSpace: space,
@@ -813,24 +845,67 @@ actor ArtworkCacheActor {
                 cg.strokeEllipse(in: CGRect(x: 256 - r, y: 236 - r, width: r * 2, height: r * 2))
             }
 
-            let title = isCrimson ? "WAVE" : "GLOW"
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 76, weight: .bold),
+            let title = isCrimson ? "DUSK" : "AURORA"
+            let titleFont = UIFont.systemFont(ofSize: 72, weight: .semibold)
+            let titleStr = NSAttributedString(string: title, attributes: [
+                .font: titleFont,
                 .foregroundColor: UIColor.white.withAlphaComponent(0.92),
-            ]
-            let attrStr = NSAttributedString(string: title, attributes: attrs)
-            let strSize = attrStr.size()
-            attrStr.draw(at: CGPoint(x: (512 - strSize.width) / 2, y: 236 - strSize.height / 2))
-
-            let sub = isCrimson ? "SILK WAVE 2.1" : "APPLE MUSIC LYRIC"
-            let subAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 22, weight: .semibold),
+            ])
+            let sub = isCrimson ? "LUMEN QUARTET" : "LUMIA STUDIO"
+            let subFont = UIFont.systemFont(ofSize: 21, weight: .medium)
+            let subStr = NSAttributedString(string: sub, attributes: [
+                .font: subFont,
                 .foregroundColor: UIColor.white.withAlphaComponent(0.72),
-            ]
-            let subStr = NSAttributedString(string: sub, attributes: subAttrs)
+            ])
+
+            #if os(iOS)
+            let strSize = titleStr.size()
+            titleStr.draw(at: CGPoint(x: (512 - strSize.width) / 2, y: 236 - strSize.height / 2))
             let subSize = subStr.size()
             subStr.draw(at: CGPoint(x: (512 - subSize.width) / 2, y: 432))
+            #else
+            cg.saveGState()
+            cg.textMatrix = .identity
+            let titleLine = CTLineCreateWithAttributedString(titleStr)
+            let titleBounds = CTLineGetBoundsWithOptions(titleLine, [])
+            cg.textPosition = CGPoint(x: (512 - titleBounds.width) / 2, y: 252)
+            CTLineDraw(titleLine, cg)
+
+            let subLine = CTLineCreateWithAttributedString(subStr)
+            let subBounds = CTLineGetBoundsWithOptions(subLine, [])
+            cg.textPosition = CGPoint(x: (512 - subBounds.width) / 2, y: 68)
+            CTLineDraw(subLine, cg)
+            cg.restoreGState()
+            #endif
         }
+
+        #if os(iOS)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        return renderer.image { ctx in
+            drawArtwork(ctx.cgContext)
+        }
+        #else
+        let cs = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: nil,
+            width: 512,
+            height: 512,
+            bitsPerComponent: 8,
+            bytesPerRow: 512 * 4,
+            space: cs,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return NSImage(size: size)
+        }
+        drawArtwork(ctx)
+        if let cg = ctx.makeImage() {
+            return NSImage(cgImage: cg, size: size)
+        }
+        return NSImage(size: size)
+        #endif
     }
 
     /// 确定性提取专辑封面的 6 色暗丝绒背景色与高光主色（镜像 src/core/colorExtractor.ts）

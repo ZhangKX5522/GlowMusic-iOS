@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 /// 带内存缓存与演示封面支持的专辑图视图：
 /// 使用 Color.clear + overlay + clipped 严格约束在父级给定尺寸内，杜绝宽屏/竖屏远程封面溢出相邻卡片。

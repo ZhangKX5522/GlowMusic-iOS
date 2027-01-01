@@ -148,6 +148,7 @@ struct PlaylistDetailView: View {
                         Image(systemName: "magnifyingglass")
                             .foregroundStyle(.secondary)
                         TextField("在列表中筛选曲目或艺人", text: $filterText)
+                            .textFieldStyle(.plain)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         if !filterText.isEmpty {

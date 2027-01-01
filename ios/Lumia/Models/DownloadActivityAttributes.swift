@@ -1,3 +1,4 @@
+#if os(iOS) && canImport(ActivityKit)
 import ActivityKit
 import Foundation
 
@@ -16,3 +17,4 @@ struct DownloadActivityAttributes: ActivityAttributes {
 
     var batchTitle: String
 }
+#endif

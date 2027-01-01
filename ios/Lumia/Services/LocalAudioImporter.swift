@@ -2,7 +2,11 @@ import AVFoundation
 import CryptoKit
 import Foundation
 import Observation
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 enum LocalTrackSortOrder: String, Codable, CaseIterable, Identifiable, Sendable {
     case manual

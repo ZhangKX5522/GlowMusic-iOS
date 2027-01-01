@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 /// WebGL2 兼容模式及兜底用动态专辑背景（优先使用真实专辑封面旋转模糊 + 原版线性黑幕，无封面时回退至 MeshGradient）
 struct FluidAlbumBackgroundView: View {

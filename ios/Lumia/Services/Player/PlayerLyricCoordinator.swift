@@ -1,7 +1,11 @@
 import Foundation
 import Observation
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 /// Glow Music 全局核心状态协调器：
 /// 统筹播放队列、AVPlayer/演示时钟/Apple Music 联动、Codex 歌词舞台同步、专辑封面取色、调参与手动特效、Bridge 曲库与设置
@@ -143,7 +147,7 @@ extension PlayerStore {
         let needsDataUrl = (stage.backend != .metal)
 
         activeArtworkTask = Task {
-            let artworkTargetPx = UIDevice.current.userInterfaceIdiom == .pad ? 1024 : 800
+            let artworkTargetPx = LumiaPlatform.isPadOrDesktop ? 1024 : 800
             let result = await ArtworkCacheActor.shared.loadArtwork(
                 urlString: urlStr,
                 bridgeBaseURL: base,
@@ -308,12 +312,15 @@ extension PlayerStore {
     }
 
     func finishMirrorFlush() {
+        #if os(iOS)
         guard mirrorBackgroundTask != .invalid else { return }
         UIApplication.shared.endBackgroundTask(mirrorBackgroundTask)
         mirrorBackgroundTask = .invalid
+        #endif
     }
 
     func flushMirrorsInBackground() {
+        #if os(iOS)
         guard mirrorBackgroundTask == .invalid else { return }
         mirrorBackgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Save library mirrors") { [weak self] in
             self?.finishMirrorFlush()
@@ -322,6 +329,11 @@ extension PlayerStore {
             await mirrorStore.flushPersistence()
             finishMirrorFlush()
         }
+        #else
+        Task { @MainActor in
+            await mirrorStore.flushPersistence()
+        }
+        #endif
     }
 
     func setAppForeground(_ foreground: Bool) {
@@ -350,9 +362,7 @@ extension PlayerStore {
             && isPlayerExpanded
             && showLyrics
             && isPlaying
-        if UIApplication.shared.isIdleTimerDisabled != shouldKeepAwake {
-            UIApplication.shared.isIdleTimerDisabled = shouldKeepAwake
-        }
+        LumiaPlatform.setPreventDisplaySleep(shouldKeepAwake)
     }
 
     /// 回到前台或启动时检测用户是否在原生 Apple Music App 中主动开始了播放：

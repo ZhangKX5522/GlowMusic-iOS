@@ -6,7 +6,9 @@ import SwiftUI
 /// - 浅色模式固定清晰深黑字与黑色图标，杜绝滚动经过深色封面时被系统误翻成白底白字
 struct MiniPlayerBarView: View {
     @Environment(PlayerStore.self) private var player
+    #if os(iOS)
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    #endif
 
     let isSystemDarkMode: Bool
     var isInlineCompactOverride: Bool? = nil
@@ -17,7 +19,11 @@ struct MiniPlayerBarView: View {
 
     private var isInlineCompact: Bool {
         if isRegularWide { return false }
+        #if os(iOS)
         return isInlineCompactOverride ?? (placement == .inline)
+        #else
+        return isInlineCompactOverride ?? false
+        #endif
     }
 
     private var primaryInk: Color {

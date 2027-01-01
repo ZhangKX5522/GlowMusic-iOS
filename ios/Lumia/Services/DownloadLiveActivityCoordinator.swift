@@ -1,12 +1,15 @@
+#if os(iOS) && canImport(ActivityKit)
 import ActivityKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 import Foundation
 import QuartzCore
 
-/// 批量下载灵动岛 / 锁屏实时活动协调器：
-/// - 在下载开始时自动启动或复用已有 Live Activity，按进度节流刷新，避免超额触发系统限流
-/// - 全部完成时切换为完成摘要并在数秒后自动收起；取消或清空队列时立即结束活动
+/// 批量下载灵动岛 / 锁屏实时活动协调器（macOS 同步至 Dock 图标徽章）
 @MainActor
 final class DownloadLiveActivityCoordinator {
+#if os(iOS) && canImport(ActivityKit)
     private var currentActivity: Activity<DownloadActivityAttributes>?
     private var batchRecordIds: Set<String> = []
     private var batchTitle: String = "离线下载"
@@ -150,4 +153,20 @@ final class DownloadLiveActivityCoordinator {
             }
         }
     }
+#else
+    func noteBatchEnqueued(recordIds: [String], groupTitle: String?) {}
+
+    func sync(records: [DownloadedRecord], force: Bool = false) {
+        #if os(macOS)
+        let activeCount = records.filter { $0.state.isActiveOrPending }.count
+        NSApp?.dockTile.badgeLabel = activeCount > 0 ? "\(activeCount)" : nil
+        #endif
+    }
+
+    func endImmediately() {
+        #if os(macOS)
+        NSApp?.dockTile.badgeLabel = nil
+        #endif
+    }
+#endif
 }

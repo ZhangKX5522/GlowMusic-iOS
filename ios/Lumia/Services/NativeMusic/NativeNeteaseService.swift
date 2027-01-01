@@ -356,7 +356,7 @@ actor NativeNeteaseService {
                 shelves.append(CatalogShelf(
                     id: "ne-new-songs",
                     title: "推荐新音乐",
-                    subtitle: "手机直连播放并加载逐字歌词",
+                    subtitle: "端侧直连播放并加载逐字歌词",
                     layout: "tracks",
                     items: nil,
                     tracks: tracks

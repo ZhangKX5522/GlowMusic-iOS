@@ -3,7 +3,11 @@ import Metal
 import MetalKit
 import QuartzCore
 import simd
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 // MARK: - 原生 Metal 120Hz 歌词渲染引擎（1:1 翻译自 src/renderer/LyricEngineGL.ts + Apple Music 真实封面流体背景）
 
@@ -636,9 +640,11 @@ final class MetalLyricRenderer {
             ctx.scaleBy(x: 1, y: -1)
             ctx.draw(cg, in: rect)
         } else {
+            #if os(iOS)
             UIGraphicsPushContext(ctx)
             image.draw(in: rect)
             UIGraphicsPopContext()
+            #endif
         }
 
         let desc = MTLTextureDescriptor.texture2DDescriptor(

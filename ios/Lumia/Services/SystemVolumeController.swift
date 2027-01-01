@@ -2,14 +2,17 @@ import AVFoundation
 import MediaPlayer
 import Observation
 import SwiftUI
+
+#if os(iOS)
 import UIKit
+#elseif os(macOS)
+import AppKit
+import CoreAudio
+#endif
 
 /// 系统音量双向实时统一控制器：
-/// - 读取侧：KVO 实时监听 `AVAudioSession.sharedInstance().outputVolume` + 路由变化 / 回到前台刷新，
-///   实体音量键、控制中心、AirPods 触控滑动或切换音频输出设备时，播放页音量条实时精准对齐系统真实音量；
-/// - 写入侧：通过附着于播放页窗口的隐蔽 `MPVolumeView` 内部 `UISlider` 直接驱动系统真实音量，
-///   使直连流（AVPlayer）与 Apple Music 联动曲目完全统一于系统音量，并消除播控页内重复系统侧边音量 HUD；
-/// - 抗抖动：用户拖动期间及松手后 0.30s 稳定窗内屏蔽自身写入引发的滞后 KVO 回弹，保证 120Hz 跟手零跳动。
+/// - iOS：KVO 监听 `AVAudioSession.outputVolume` + 隐蔽 `MPVolumeView` 驱动真实系统音量；
+/// - macOS：原生 App 内音频增益控制（同步驱动 `AVPlayer.volume` 并持久化），同时通过 CoreAudio 实时读取系统当前音频输出设备名称。
 @Observable
 @MainActor
 final class SystemVolumeController {
@@ -24,8 +27,11 @@ final class SystemVolumeController {
     @ObservationIgnored private var outputVolumeObservation: NSKeyValueObservation?
     @ObservationIgnored private var routeChangeObserver: NSObjectProtocol?
     @ObservationIgnored private var activeObserver: NSObjectProtocol?
+
+    #if os(iOS)
     @ObservationIgnored private weak var boundVolumeView: MPVolumeView?
     @ObservationIgnored private weak var boundSlider: UISlider?
+    #endif
 
     @ObservationIgnored private var isUserDragging: Bool = false
     @ObservationIgnored private var suppressExternalUntil: CFTimeInterval = 0
@@ -35,6 +41,10 @@ final class SystemVolumeController {
     @ObservationIgnored private let nowProvider: () -> CFTimeInterval
     @ObservationIgnored private let systemWriterOverride: ((Float) -> Void)?
     @ObservationIgnored private let observeSystemSession: Bool
+
+    #if os(macOS)
+    private static let macVolumeDefaultsKey = "lumia.mac.playerVolume.v1"
+    #endif
 
     init(
         initialVolume: Float? = nil,
@@ -65,6 +75,7 @@ final class SystemVolumeController {
         }
     }
 
+    #if os(iOS)
     // MARK: - MPVolumeView Host Binding
 
     func attachVolumeView(_ view: MPVolumeView) {
@@ -78,6 +89,7 @@ final class SystemVolumeController {
             boundSlider = nil
         }
     }
+    #endif
 
     // MARK: - User Interactions
 
@@ -131,7 +143,9 @@ final class SystemVolumeController {
             routeName = updatedRoute
             onRouteChanged?(updatedRoute)
         }
+        #if os(iOS)
         handleExternalSystemVolume(Self.readAudioSessionVolume())
+        #endif
     }
 
     /// 收到来自硬件音量键 / 控制中心 / 蓝牙耳机 / 路由切换的真实系统音量（公开供单测注入验证）
@@ -154,6 +168,7 @@ final class SystemVolumeController {
             systemWriterOverride(value)
             return
         }
+        #if os(iOS)
         if boundSlider == nil, let view = boundVolumeView {
             boundSlider = Self.findSlider(in: view)
         }
@@ -162,9 +177,13 @@ final class SystemVolumeController {
             slider.setValue(value, animated: false)
             slider.sendActions(for: .valueChanged)
         }
+        #elseif os(macOS)
+        UserDefaults.standard.set(value, forKey: Self.macVolumeDefaultsKey)
+        #endif
     }
 
     private func startObservingSystemSession() {
+        #if os(iOS)
         let session = AVAudioSession.sharedInstance()
         outputVolumeObservation = session.observe(\.outputVolume, options: [.initial, .new]) { [weak self] observedSession, _ in
             let current = observedSession.outputVolume
@@ -185,7 +204,6 @@ final class SystemVolumeController {
                     self.routeName = updatedRoute
                     self.onRouteChanged?(updatedRoute)
                 }
-                // 切换外放 / AirPods / 蓝牙音箱后系统会切换到对应设备记忆音量，立即强制对齐
                 self.handleExternalSystemVolume(Self.readAudioSessionVolume(), force: !self.isUserDragging)
             }
         }
@@ -199,6 +217,17 @@ final class SystemVolumeController {
                 self?.refreshFromSystem()
             }
         }
+        #elseif os(macOS)
+        activeObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.refreshFromSystem()
+            }
+        }
+        #endif
     }
 
     private static func clampVolume(_ value: Float) -> Float {
@@ -207,18 +236,65 @@ final class SystemVolumeController {
     }
 
     static func readAudioSessionVolume() -> Float {
+        #if os(iOS)
         let v = AVAudioSession.sharedInstance().outputVolume
         return clampVolume(v)
+        #elseif os(macOS)
+        if UserDefaults.standard.object(forKey: macVolumeDefaultsKey) != nil {
+            return clampVolume(UserDefaults.standard.float(forKey: macVolumeDefaultsKey))
+        }
+        return 0.85
+        #endif
     }
 
     static func readCurrentAudioRouteName() -> String {
+        #if os(iOS)
         let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
         if let first = outputs.first, !first.portName.isEmpty {
             return first.portName
         }
         return UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        #elseif os(macOS)
+        var deviceID = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var addr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let status = AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject),
+            &addr,
+            0,
+            nil,
+            &size,
+            &deviceID
+        )
+        if status == noErr, deviceID != kAudioObjectUnknown {
+            var nameRef: Unmanaged<CFString>?
+            var nameSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+            var nameAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyDeviceNameCFString,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            let nameStatus = AudioObjectGetPropertyData(
+                deviceID,
+                &nameAddr,
+                0,
+                nil,
+                &nameSize,
+                &nameRef
+            )
+            if nameStatus == noErr, let name = nameRef?.takeRetainedValue() as String?, !name.isEmpty {
+                return name
+            }
+        }
+        return "Mac 扬声器"
+        #endif
     }
 
+    #if os(iOS)
     private static func findSlider(in root: UIView) -> UISlider? {
         for subview in root.subviews {
             if let slider = subview as? UISlider {
@@ -230,11 +306,11 @@ final class SystemVolumeController {
         }
         return nil
     }
+    #endif
 }
 
-/// 挂载到播放页视图树中的隐蔽原生 `MPVolumeView` 桥接器：
-/// 必须保持 `isHidden = false` 且 `alpha > 0`（0.01）并位于活动窗口内，
-/// 才能稳定驱动真实系统音量并在播放页内接管硬件音量键反馈。
+#if os(iOS)
+/// 挂载到播放页视图树中的隐蔽原生 `MPVolumeView` 桥接器
 struct SystemVolumeBridgeView: UIViewRepresentable {
     var controller: SystemVolumeController = .shared
 
@@ -303,3 +379,9 @@ final class SystemVolumeHostUIView: UIView {
         controller?.detachVolumeView(volumeView)
     }
 }
+#else
+struct SystemVolumeBridgeView: View {
+    var controller: SystemVolumeController = .shared
+    var body: some View { Color.clear }
+}
+#endif

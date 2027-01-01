@@ -379,7 +379,7 @@ actor NativeKugouService {
             shelves.append(CatalogShelf(
                 id: "kg-rec-playlists",
                 title: "酷狗音乐 · 为你推荐歌单",
-                subtitle: "精选热门歌单 · 手机直连播放",
+                subtitle: "精选热门歌单 · 端侧直连播放",
                 layout: "hero",
                 items: playlists,
                 tracks: nil

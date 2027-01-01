@@ -1,6 +1,10 @@
 import CoreImage.CIFilterBuiltins
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 /// 局域网 Wi-Fi 传歌控制抽屉：
 /// - 启动本机轻量 HTTP 服务并展示局域网访问地址与二维码
@@ -67,7 +71,7 @@ struct WiFiTransferSheetView: View {
                                 tint: .accentColor,
                                 prominent: true
                             ) {
-                                UIPasteboard.general.string = server.serverURLString
+                                LumiaPlatform.copyToPasteboard(server.serverURLString)
                                 HapticsManager.shared.toggleSwitch()
                                 copiedHint = true
                                 Task {
@@ -139,12 +143,12 @@ struct WiFiTransferSheetView: View {
                 }
             }
             .onAppear {
-                UIApplication.shared.isIdleTimerDisabled = true
+                LumiaPlatform.setPreventDisplaySleep(true)
                 server.start(localAudio: localAudio, playlists: playlists, player: player)
             }
             .onDisappear {
                 server.stop()
-                UIApplication.shared.isIdleTimerDisabled = false
+                LumiaPlatform.setPreventDisplaySleep(false)
             }
         }
     }

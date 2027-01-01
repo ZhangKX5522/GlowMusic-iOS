@@ -1,6 +1,10 @@
 import Foundation
 import Observation
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 /// 全局触感反馈档位（持久化于 UserDefaults）：
 /// - `off`：关闭全部交互震动
@@ -74,19 +78,21 @@ final class HapticsManager {
     }
 
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private let isForegroundProvider: () -> Bool
+    @ObservationIgnored private let isForegroundProvider: @MainActor () -> Bool
     @ObservationIgnored private let eventSinkOverride: ((Event) -> Void)?
 
+    #if os(iOS)
     @ObservationIgnored private let selectionGenerator = UISelectionFeedbackGenerator()
     @ObservationIgnored private let lightImpact = UIImpactFeedbackGenerator(style: .light)
     @ObservationIgnored private let softImpact = UIImpactFeedbackGenerator(style: .soft)
     @ObservationIgnored private let mediumImpact = UIImpactFeedbackGenerator(style: .medium)
     @ObservationIgnored private let rigidImpact = UIImpactFeedbackGenerator(style: .rigid)
     @ObservationIgnored private let notificationGenerator = UINotificationFeedbackGenerator()
+    #endif
 
     init(
         defaults: UserDefaults = .standard,
-        isForegroundProvider: @escaping () -> Bool = { UIApplication.shared.applicationState == .active },
+        isForegroundProvider: @escaping @MainActor () -> Bool = { LumiaPlatform.isApplicationActive },
         eventSink: ((Event) -> Void)? = nil
     ) {
         self.defaults = defaults
@@ -121,6 +127,7 @@ final class HapticsManager {
     func prepare(_ event: Event) {
         guard Self.shouldTrigger(event, in: mode), isForegroundProvider() else { return }
         guard eventSinkOverride == nil else { return }
+        #if os(iOS)
         switch event {
         case .lyricTap, .queueReordered, .tabSwitch:
             selectionGenerator.prepare()
@@ -135,6 +142,7 @@ final class HapticsManager {
         case .actionSuccess, .actionWarning, .actionError:
             notificationGenerator.prepare()
         }
+        #endif
     }
 
     @discardableResult
@@ -144,6 +152,7 @@ final class HapticsManager {
             sink(event)
             return true
         }
+        #if os(iOS)
         switch event {
         case .lyricTap:
             selectionGenerator.selectionChanged()
@@ -178,6 +187,14 @@ final class HapticsManager {
         case .trackSelect:
             lightImpact.impactOccurred(intensity: 0.48)
         }
+        #elseif os(macOS)
+        switch event {
+        case .lyricTap, .sliderBoundary, .toggleSwitch, .queueReordered, .favoriteAdded:
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        default:
+            break
+        }
+        #endif
         return true
     }
 

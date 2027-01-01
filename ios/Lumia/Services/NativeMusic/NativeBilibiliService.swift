@@ -1,7 +1,11 @@
 import CoreImage.CIFilterBuiltins
 import CryptoKit
 import Foundation
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 /// 纯 Swift 手机端原生哔哩哔哩（Bilibili）音乐服务（参考 UtopiaMusic 架构）：
 /// - 内置 `buvid3/buvid4`（`/x/frontend/finger/spi`）与 WBI 签名（`/x/web-interface/nav` 64 字节混排表 + MD5）

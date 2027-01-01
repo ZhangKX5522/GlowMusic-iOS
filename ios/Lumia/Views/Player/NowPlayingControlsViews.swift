@@ -49,16 +49,42 @@ extension NowPlayingSheetView {
         let coverOnlyColW = min(460.0, max(360.0, screenW * 0.40))
         let activeColW = player.showLyrics ? colW : coverOnlyColW
         let verticalBudget = screenH - safeTop - safeBottom - 54.0
+        #if os(macOS)
+        let macTopOffset: CGFloat = 24.0
+        let artSide = min(activeColW, max(1.0, verticalBudget - 318.0))
+        let colCenterY = safeTop + 26.0 + macTopOffset + (screenH - safeTop - safeBottom - 36.0 - macTopOffset) * 0.5
+        #else
         let artSide = min(activeColW, max(1.0, verticalBudget - 300.0))
+        let colCenterY = safeTop + 26.0 + (screenH - safeTop - safeBottom - 36.0) * 0.5
+        #endif
         let artScale: CGFloat = player.isPlaying ? 1.0 : 0.90
         let leftColCenterX = player.showLyrics ? (leftMargin + colW * 0.5) : (screenW * 0.5)
-        let colCenterY = safeTop + 26.0 + (screenH - safeTop - safeBottom - 36.0) * 0.5
 
         ZStack(alignment: .topLeading) {
+            #if os(iOS)
             // 顶部居中收起抓手
             topGrabberBar
                 .position(x: screenW * 0.5, y: max(18, safeTop + 12))
                 .zIndex(20)
+            #else
+            // macOS 窗口内沉浸播放页：左上角独立留白区收起按钮（与封面完全零重叠，同步支持 Esc / ⌘L 收起）
+            Button {
+                HapticsManager.shared.sheetDismiss()
+                dismissWithFluidAnimation()
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(Color.white.opacity(0.14)))
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.6))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(AppleMusicPressScaleStyle())
+            .help("收起播放页 (Esc)")
+            .position(x: max(30, leftMargin - 20), y: max(28, safeTop + 24))
+            .zIndex(20)
+            #endif
 
             // 左侧（纯封面模式自动平滑居中）：大封面 + 歌名歌手 + 进度条 + 完整 5 键播控 + 音量条 + AirPlay 路由
             VStack(spacing: 0) {

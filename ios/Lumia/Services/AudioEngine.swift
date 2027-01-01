@@ -1,7 +1,11 @@
 import AVFoundation
 import Foundation
 import MediaPlayer
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 enum PlaybackSourceMode: String {
     case demoClock
@@ -240,6 +244,7 @@ final class AudioEngine {
 
     // System I/O seam for replaying authorization and prepare/compensation
     // on the simulator without querying a media library or using an account.
+    #if os(iOS)
     struct SystemMusicTransport {
         struct Session {
             let prepare: () async throws -> Void
@@ -252,6 +257,21 @@ final class AudioEngine {
         let enqueue: (String?, String?, String, String) -> Session?
         let compensationDelay: () async -> Void
     }
+    #else
+    struct SystemMusicTransport {
+        enum PlaybackState { case stopped, playing, paused }
+        struct Session {
+            let prepare: () async throws -> Void
+            let play: () -> Void
+            let playbackState: () -> PlaybackState
+            let currentTitle: () -> String?
+            let currentDuration: () -> Double?
+        }
+        let authorize: () async -> Bool
+        let enqueue: (String?, String?, String, String) -> Session?
+        let compensationDelay: () async -> Void
+    }
+    #endif
 
     private let systemMusicTransport: SystemMusicTransport?
 
@@ -282,7 +302,7 @@ final class AudioEngine {
         if let systemPlaybackStateObserver {
             NotificationCenter.default.removeObserver(systemPlaybackStateObserver)
         }
-        #if !targetEnvironment(simulator)
+        #if os(iOS) && !targetEnvironment(simulator)
         if isObservingSystemNotifications {
             MPMusicPlayerController.systemMusicPlayer.endGeneratingPlaybackNotifications()
         }
@@ -290,18 +310,23 @@ final class AudioEngine {
     }
 
     private func configureAudioSession() {
+        #if os(iOS)
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .default, options: [.allowAirPlay, .allowBluetoothA2DP])
         try? session.setActive(true)
+        #endif
     }
 
     private func ensureAudioSessionActive() {
+        #if os(iOS)
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .default, options: [.allowAirPlay, .allowBluetoothA2DP])
         try? session.setActive(true)
+        #endif
     }
 
     private func observeInterruptions() {
+        #if os(iOS)
         interruptionObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification,
             object: nil,
@@ -319,6 +344,7 @@ final class AudioEngine {
                 }
             }
         }
+        #endif
     }
 
     private func configureRemoteCommands() {
@@ -372,6 +398,9 @@ final class AudioEngine {
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: artwork.size) { _ in artwork }
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        #if os(macOS)
+        MPNowPlayingInfoCenter.default().playbackState = playing ? .playing : .paused
+        #endif
     }
 
     func setPlaybackRate(_ rate: Float) {
@@ -410,7 +439,7 @@ final class AudioEngine {
             }
             return currentTimeSec
         case .systemAppleMusic:
-            #if !targetEnvironment(simulator)
+            #if os(iOS) && !targetEnvironment(simulator)
             let now = CACurrentMediaTime()
             let t = MPMusicPlayerController.systemMusicPlayer.currentPlaybackTime
             if now < systemSeekGuardUntil {
@@ -458,7 +487,7 @@ final class AudioEngine {
         systemPlayGuardUntil = 0
         systemSeekGuardUntil = 0
         stopSystemAppleMusicPolling()
-        #if !targetEnvironment(simulator)
+        #if os(iOS) && !targetEnvironment(simulator)
         if pauseSystemMusic {
             let mp = MPMusicPlayerController.systemMusicPlayer
             if mp.playbackState == .playing || mode == .systemAppleMusic {
@@ -551,8 +580,13 @@ final class AudioEngine {
         let item = AVPlayerItem(asset: asset)
         AudioBeatAnalyzer.shared.attachTap(to: item)
         let avPlayer = AVPlayer(playerItem: item)
-        // 保持 AVPlayer 满电平 1.0，交由系统硬件音量统一控制（与 Apple Music / 实体音量键完全对齐，避免双重衰减）
+        #if os(iOS)
+        // iOS 保持 AVPlayer 满电平 1.0，交由系统硬件音量统一控制
         avPlayer.volume = 1.0
+        #else
+        // macOS 直接使用应用内音量控制，与 Apple Music for macOS 体验一致
+        avPlayer.volume = self.volume
+        #endif
         avPlayer.automaticallyWaitsToMinimizeStalling = true
         self.player = avPlayer
         self.currentAVItem = item
@@ -771,7 +805,7 @@ final class AudioEngine {
             onTimeUpdate?(live, durationSec, true)
             onClockStateChanged?(live, durationSec, advancing, advancing)
         case .systemAppleMusic:
-            #if !targetEnvironment(simulator)
+            #if os(iOS) && !targetEnvironment(simulator)
             systemMusicXPCQueue.async {
                 MPMusicPlayerController.systemMusicPlayer.play()
             }
@@ -804,7 +838,7 @@ final class AudioEngine {
             onTimeUpdate?(live, durationSec, false)
             onClockStateChanged?(live, durationSec, false, false)
         case .systemAppleMusic:
-            #if !targetEnvironment(simulator)
+            #if os(iOS) && !targetEnvironment(simulator)
             systemMusicXPCQueue.async {
                 MPMusicPlayerController.systemMusicPlayer.pause()
             }
@@ -870,7 +904,7 @@ final class AudioEngine {
             systemSeekTargetSec = clamped
             systemSeekGuardStart = now
             systemSeekGuardUntil = now + 1.35
-            #if !targetEnvironment(simulator)
+            #if os(iOS) && !targetEnvironment(simulator)
             // 将 MPMusicPlayerController XPC 写操作派发至专用高优串行队列，彻底消除点按歌词时主线程 50~200ms 阻塞
             systemMusicXPCQueue.async {
                 MPMusicPlayerController.systemMusicPlayer.currentPlaybackTime = clamped
@@ -885,18 +919,19 @@ final class AudioEngine {
     func setVolume(_ value: Float) {
         let clamped = max(0, min(1, value))
         volume = clamped
+        #if os(iOS)
         // 统一走系统音量输出，AVPlayer 始终保持 1.0 单位增益
         player?.volume = 1.0
+        #else
+        player?.volume = clamped
+        #endif
     }
 
     // MARK: - System Apple Music Sync (Real iPhone · 全自动切换)
 
-    /// 检测用户是否在原生系统 Apple Music App 中主动开始了播放：
-    /// 仅在已获系统媒体库授权且 Apple Music 当前处于 `.playing` 态时自动开启联动接管，
-    /// 暂停/停止态绝不打扰 Glow Music 内的网易云/QQ/演示曲目。
     @discardableResult
     func probeExternalAppleMusicIfPlaying(onActivated: (() -> Void)? = nil) -> Bool {
-        #if targetEnvironment(simulator)
+        #if !os(iOS) || targetEnvironment(simulator)
         return false
         #else
         let status = MPMediaLibrary.authorizationStatus()
@@ -953,19 +988,19 @@ final class AudioEngine {
     }
 
     func skipSystemAppleMusicNext() {
-        #if !targetEnvironment(simulator)
+        #if os(iOS) && !targetEnvironment(simulator)
         MPMusicPlayerController.systemMusicPlayer.skipToNextItem()
         #endif
     }
 
     func skipSystemAppleMusicPrevious() {
-        #if !targetEnvironment(simulator)
+        #if os(iOS) && !targetEnvironment(simulator)
         MPMusicPlayerController.systemMusicPlayer.skipToPreviousItem()
         #endif
     }
 
     func setSystemAppleMusicRepeat(_ repeatMode: RepeatMode) {
-        #if !targetEnvironment(simulator)
+        #if os(iOS) && !targetEnvironment(simulator)
         let mp = MPMusicPlayerController.systemMusicPlayer
         switch repeatMode {
         case .off: mp.repeatMode = .none
@@ -976,7 +1011,7 @@ final class AudioEngine {
     }
 
     func setSystemAppleMusicShuffle(_ enabled: Bool) {
-        #if !targetEnvironment(simulator)
+        #if os(iOS) && !targetEnvironment(simulator)
         MPMusicPlayerController.systemMusicPlayer.shuffleMode = enabled ? .songs : .off
         #endif
     }
@@ -998,7 +1033,7 @@ final class AudioEngine {
 
     /// 系统 Apple Music 起播/恢复播放后在 +0.35s 与 +0.95s 做两次轻量确认校时，消除起播缓冲导致的初始慢拍
     private func scheduleSystemPostStartReconcile() {
-        #if !targetEnvironment(simulator)
+        #if os(iOS) && !targetEnvironment(simulator)
         let gen = seekGeneration
         for delayMs in [350, 950] {
             Task { @MainActor [weak self] in
@@ -1028,7 +1063,7 @@ final class AudioEngine {
         if let systemMusicTransport {
             appleMusicAuthorized = await systemMusicTransport.authorize()
         } else {
-            #if targetEnvironment(simulator)
+            #if !os(iOS) || targetEnvironment(simulator)
             return false
             #else
             var authStatus = MPMediaLibrary.authorizationStatus()
@@ -1053,7 +1088,7 @@ final class AudioEngine {
         if let systemMusicTransport {
             session = systemMusicTransport.enqueue(storeId, persistentId, title, artist)
         } else {
-            #if targetEnvironment(simulator)
+            #if !os(iOS) || targetEnvironment(simulator)
             return false
             #else
             session = enqueueSystemMusic(storeId: storeId, persistentId: persistentId, title: title, artist: artist)
@@ -1112,7 +1147,7 @@ final class AudioEngine {
         return true
     }
 
-    #if !targetEnvironment(simulator)
+    #if os(iOS) && !targetEnvironment(simulator)
     private func enqueueSystemMusic(
         storeId: String?, persistentId: String?, title: String, artist: String
     ) -> SystemMusicTransport.Session? {
@@ -1178,7 +1213,7 @@ final class AudioEngine {
     }
 
     private func startSystemAppleMusicNotificationsIfNeeded() {
-        #if !targetEnvironment(simulator)
+        #if os(iOS) && !targetEnvironment(simulator)
         guard !isObservingSystemNotifications else { return }
         isObservingSystemNotifications = true
         let mp = MPMusicPlayerController.systemMusicPlayer
@@ -1216,7 +1251,7 @@ final class AudioEngine {
             NotificationCenter.default.removeObserver(obs)
             systemPlaybackStateObserver = nil
         }
-        #if !targetEnvironment(simulator)
+        #if os(iOS) && !targetEnvironment(simulator)
         if isObservingSystemNotifications {
             isObservingSystemNotifications = false
             MPMusicPlayerController.systemMusicPlayer.endGeneratingPlaybackNotifications()
@@ -1243,7 +1278,7 @@ final class AudioEngine {
     }
 
     private func pollSystemAppleMusicOnce() {
-        #if !targetEnvironment(simulator)
+        #if os(iOS) && !targetEnvironment(simulator)
         let mp = MPMusicPlayerController.systemMusicPlayer
         guard let item = mp.nowPlayingItem else { return }
         let playing = (mp.playbackState == .playing)

@@ -426,14 +426,16 @@ struct NowPlayingSheetView: View {
                 .onChange(of: areLyricControlsHidden) { _, _ in
                     syncStageLayoutInsets()
                 }
+                #if os(iOS)
                 .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in
                     // 原版 VoiceOver 守卫（0x1005c5388）：旁白开启时永不隐藏播控
-                    if UIAccessibility.isVoiceOverRunning {
+                    if LumiaPlatform.isVoiceOverRunning {
                         revealControlsAndPauseAutoHide()
                     } else {
                         refreshAutoHideState()
                     }
                 }
+                #endif
                 .sheet(isPresented: $showQueueSheet) {
                     QueueSheetView()
                         .preferredColorScheme(.dark)
@@ -572,7 +574,7 @@ struct NowPlayingSheetView: View {
     }
 
     func setLyricControlsHidden(_ hidden: Bool) {
-        if hidden && UIAccessibility.isVoiceOverRunning { return }
+        if hidden && LumiaPlatform.isVoiceOverRunning { return }
         guard areLyricControlsHidden != hidden else { return }
 
         overlayUnmountTask?.cancel()
@@ -636,7 +638,7 @@ struct NowPlayingSheetView: View {
               !player.isBrowsingLyrics,
               !showQueueSheet,
               !showManualGlowSheet,
-              !UIAccessibility.isVoiceOverRunning else {
+              !LumiaPlatform.isVoiceOverRunning else {
             return
         }
 
@@ -651,7 +653,7 @@ struct NowPlayingSheetView: View {
                       !player.isBrowsingLyrics,
                       !showQueueSheet,
                       !showManualGlowSheet,
-                      !UIAccessibility.isVoiceOverRunning else { return }
+                      !LumiaPlatform.isVoiceOverRunning else { return }
                 setLyricControlsHidden(true)
             }
         }

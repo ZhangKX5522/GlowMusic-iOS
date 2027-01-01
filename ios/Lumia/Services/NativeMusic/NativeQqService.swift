@@ -516,7 +516,7 @@ actor NativeQqService {
             let tracks = list.prefix(12).compactMap { Self.parseSong($0) }
             if !tracks.isEmpty {
                 shelves.append(CatalogShelf(
-                    id: "qq-hot-songs", title: "巅峰热歌榜精选", subtitle: "手机直连播放并匹配 QRC 逐字歌词",
+                    id: "qq-hot-songs", title: "巅峰热歌榜精选", subtitle: "端侧直连播放并匹配 QRC 逐字歌词",
                     layout: "tracks", items: nil, tracks: tracks
                 ))
             }

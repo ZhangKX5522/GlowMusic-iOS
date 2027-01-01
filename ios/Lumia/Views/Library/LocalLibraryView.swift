@@ -130,6 +130,7 @@ struct LocalLibraryView: View {
                         Image(systemName: "magnifyingglass")
                             .foregroundStyle(.secondary)
                         TextField("搜索本地歌名、艺人或专辑", text: $searchText)
+                            .textFieldStyle(.plain)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         if !searchText.isEmpty {

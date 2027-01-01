@@ -1,6 +1,10 @@
 import SwiftUI
 import UniformTypeIdentifiers
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 /// 播放器设置页：按使用频率分层排列（账号与音源 → 音质与下载 → 缓存 → 歌词与显示 → 备份与连接）
 struct SettingsSheetView: View {
@@ -432,12 +436,17 @@ struct SettingsSheetView: View {
                     GlassEffectContainer(spacing: 10) {
                         HStack(spacing: 10) {
                             GlassCapsuleActionButton(title: "保存二维码", systemImage: "square.and.arrow.down", tint: .accentColor, prominent: true) {
-                                UIImageWriteToSavedPhotosAlbum(img, nil, nil, nil)
-                                qrSavedHint = "已保存到相册"
+                                if LumiaPlatform.saveImage(img, suggestedName: "Lumia-QR.png") {
+                                    #if os(iOS)
+                                    qrSavedHint = "已保存到相册"
+                                    #else
+                                    qrSavedHint = "二维码已保存"
+                                    #endif
+                                }
                             }
                             if let rawUrl = qrRawUrl, !rawUrl.isEmpty {
                                 GlassCapsuleActionButton(title: "复制链接", systemImage: "doc.on.doc") {
-                                    UIPasteboard.general.string = rawUrl
+                                    LumiaPlatform.copyToPasteboard(rawUrl)
                                     qrSavedHint = "登录链接已复制"
                                 }
                             }

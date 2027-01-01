@@ -1,6 +1,10 @@
 import Foundation
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 import WebKit
 
 /// 供 Swift 端向 Codex 离线 WebGL2 歌词舞台发送指令的桥接控制器：
@@ -178,6 +182,7 @@ final class LyricStageController {
         }
     }
 
+    #if os(iOS)
     func reusableStageView() -> UIView {
         if backend == .metal {
             return metalStage.makeOrReuseMTKView()
@@ -185,6 +190,15 @@ final class LyricStageController {
             return reusableWebView()
         }
     }
+    #else
+    func reusableStageView() -> NSView {
+        if backend == .metal {
+            return metalStage.makeOrReuseMTKView()
+        } else {
+            return reusableWebView()
+        }
+    }
+    #endif
 
     /// 返回长期保活的单个 WKWebView 实例（仅首次创建并加载 stage-ios.html）
     func reusableWebView() -> WKWebView {
@@ -196,7 +210,9 @@ final class LyricStageController {
         persistentCoordinator = coordinator
 
         let config = WKWebViewConfiguration()
+        #if os(iOS)
         config.allowsInlineMediaPlayback = true
+        #endif
         let contentController = WKUserContentController()
         contentController.add(WeakScriptMessageProxy(delegate: coordinator), name: "amBridge")
 
@@ -347,6 +363,7 @@ final class LyricStageController {
 
         let velvetBg = UIColor(red: 0.06, green: 0.06, blue: 0.09, alpha: 1.0)
         let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 402, height: 874), configuration: config)
+        #if os(iOS)
         // WebGL2 歌词画布本身 alpha: false 完全不透明，设为 isOpaque = true 让系统走硬件直通合成并自动遮挡剔除底层背景
         webView.isOpaque = true
         webView.backgroundColor = velvetBg
@@ -359,9 +376,15 @@ final class LyricStageController {
         webView.scrollView.panGestureRecognizer.isEnabled = false
         webView.scrollView.pinchGestureRecognizer?.isEnabled = false
         webView.scrollView.contentInsetAdjustmentBehavior = .never
+        #else
+        webView.wantsLayer = true
+        webView.layer?.backgroundColor = velvetBg.cgColor
+        webView.allowsLinkPreview = false
+        #endif
         webView.navigationDelegate = coordinator
         coordinator.webView = webView
 
+        #if os(iOS)
         // 原生 1:1 纵向滑动手势 + 苹果物理惯性减速：消除 WKWebView 触摸扣留与 8px 死区，顶部 156pt 抬头区让位给系统原生下拉收起
         let pan = UIPanGestureRecognizer(target: coordinator, action: #selector(LyricStageCoordinator.handleLyricPan(_:)))
         pan.maximumNumberOfTouches = 1
@@ -380,6 +403,7 @@ final class LyricStageController {
         tap.delegate = coordinator
         webView.addGestureRecognizer(tap)
         coordinator.tapGesture = tap
+        #endif
 
         persistentWebView = webView
 
@@ -664,6 +688,7 @@ private final class WeakScriptMessageProxy: NSObject, WKScriptMessageHandler {
     }
 }
 
+#if os(iOS)
 /// 轻量宿主容器视图：按当前后端挂载长期保活的单个 MTKView（Metal 120Hz）或 WKWebView（WebGL2 兼容），绝不在模态收起时销毁 GPU 上下文
 final class StageHostContainerView: UIView {
     private weak var hostedView: UIView?
@@ -708,9 +733,7 @@ struct LyricStageWebView: UIViewRepresentable {
         uiView.mount(controller.reusableStageView())
     }
 
-    static func dismantleUIView(_ uiView: StageHostContainerView, coordinator: ()) {
-        // 故意保留 MTKView / WKWebView 在 LyricStageController 中常驻保活，确保再次展开播放页 0ms 秒出歌词
-    }
+    static func dismantleUIView(_ uiView: StageHostContainerView, coordinator: ()) {}
 }
 
 /// 长期保活的 WebView 协调器：处理 amBridge 协议与原生 1:1 滑动/惯性手势
@@ -755,7 +778,6 @@ final class LyricStageCoordinator: NSObject, WKScriptMessageHandler, WKNavigatio
             let dy = curY - lastPanY
             lastPanY = curY
             if abs(dy) > 0.01 {
-                // 严格 1:1 像素跟手位移（Codex 舞台已切换为 direct 1:1 模式并移除额外惯性叠加）
                 dispatchWheelDelta(-dy)
             }
         case .ended, .cancelled:
@@ -779,7 +801,6 @@ final class LyricStageCoordinator: NSObject, WKScriptMessageHandler, WKNavigatio
         inertiaVelocityY = initialVelocityY
         lastInertiaTimestamp = CACurrentMediaTime()
         let link = CADisplayLink(target: self, selector: #selector(stepInertia(_:)))
-        // 与 WebGL2 舞台 60fps 帧循环 1:1 对齐，减少滑词惯性期一半冗余跨进程 JS IPC
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 60, preferred: 60)
         link.add(to: .main, forMode: .common)
         inertiaLink = link
@@ -789,8 +810,6 @@ final class LyricStageCoordinator: NSObject, WKScriptMessageHandler, WKNavigatio
         let now = CACurrentMediaTime()
         let dt = min(0.033, max(0.004, now - lastInertiaTimestamp))
         lastInertiaTimestamp = now
-
-        // 贴近原生 Apple Music UIScrollView 的自然利落惯性减速曲线（不超滚、不乱冲）
         inertiaVelocityY *= CGFloat(exp(-3.8 * dt))
         if abs(inertiaVelocityY) < 25 {
             stopInertia()
@@ -808,7 +827,6 @@ final class LyricStageCoordinator: NSObject, WKScriptMessageHandler, WKNavigatio
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if gestureRecognizer === panGesture, let pan = gestureRecognizer as? UIPanGestureRecognizer, let view = webView {
-            // 顶部 168pt 抬头区让位给 iOS 26 原生 Zoom 下拉收起播放页手势；下方歌词区保持 1:1 自由上下翻词
             let loc = pan.location(in: view)
             if loc.y < 168 {
                 return false
@@ -823,7 +841,6 @@ final class LyricStageCoordinator: NSObject, WKScriptMessageHandler, WKNavigatio
         _ gestureRecognizer: UIGestureRecognizer,
         shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-        // 歌词区纵向滑动手势严格优先于外层系统转场拖动手势，杜绝刚展开播放页时上滑歌词被外层抢占收起
         if gestureRecognizer === panGesture,
            otherGestureRecognizer is UIPanGestureRecognizer,
            otherGestureRecognizer !== panGesture {
@@ -887,3 +904,103 @@ final class LyricStageCoordinator: NSObject, WKScriptMessageHandler, WKNavigatio
         #endif
     }
 }
+#else
+/// macOS 宿主容器视图：承载保活的原生 Metal MTKView 或 WKWebView
+final class StageHostContainerView: NSView {
+    private weak var hostedView: NSView?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor(red: 0.06, green: 0.06, blue: 0.09, alpha: 1.0).cgColor
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func mount(_ child: NSView) {
+        if hostedView !== child {
+            hostedView?.removeFromSuperview()
+            hostedView = child
+        }
+        if child.superview !== self {
+            child.removeFromSuperview()
+            child.frame = bounds
+            child.autoresizingMask = [.width, .height]
+            addSubview(child)
+        } else if child.frame != bounds {
+            child.frame = bounds
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        if let child = hostedView, child.superview === self, child.frame != bounds {
+            child.frame = bounds
+        }
+    }
+}
+
+struct LyricStageWebView: NSViewRepresentable {
+    let controller: LyricStageController
+    var backend: StageRendererBackend = .metal
+
+    func makeNSView(context: Context) -> StageHostContainerView {
+        let host = StageHostContainerView(frame: .zero)
+        host.mount(controller.reusableStageView())
+        return host
+    }
+
+    func updateNSView(_ nsView: StageHostContainerView, context: Context) {
+        nsView.mount(controller.reusableStageView())
+    }
+
+    static func dismantleNSView(_ nsView: StageHostContainerView, coordinator: ()) {}
+}
+
+final class LyricStageCoordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+    weak var controller: LyricStageController?
+    weak var webView: WKWebView?
+
+    init(controller: LyricStageController) {
+        self.controller = controller
+    }
+
+    fileprivate func stopInertia() {}
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "amBridge",
+              let dict = message.body as? [String: Any],
+              let type = dict["type"] as? String else { return }
+
+        Task { @MainActor in
+            switch type {
+            case "ready":
+                controller?.handleReady()
+            case "seek":
+                if let pos = dict["positionSec"] as? Double,
+                   let trackKey = dict["trackKey"] as? String {
+                    controller?.onSeek?(pos, trackKey)
+                }
+            case "palette":
+                if let hex = dict["highlightHex"] as? String,
+                   let colors = dict["colors"] as? [String] {
+                    controller?.onPalette?(hex, colors)
+                }
+            case "browsingChanged":
+                if let browsing = dict["isBrowsing"] as? Bool {
+                    controller?.onBrowsingChanged?(browsing)
+                }
+            case "error":
+                if let code = dict["code"] as? String {
+                    controller?.onError?(code)
+                }
+            default:
+                break
+            }
+        }
+    }
+}
+#endif

@@ -3,7 +3,11 @@ import CoreText
 import Foundation
 import Metal
 import MetalPerformanceShaders
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 import simd
 
 // MARK: - CoreText 排版度量 + Metal 高清字形图集与全分辨率 MPS 精确高斯 3 级景深模糊

@@ -1,6 +1,10 @@
 import Foundation
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 import simd
 
 typealias EngineConfigModel = EngineConfig
@@ -97,7 +101,13 @@ struct MetalExtractedPalette: Equatable {
         var g: CGFloat = 0.10
         var b: CGFloat = 0.16
         var a: CGFloat = 1.0
+        #if os(macOS)
+        if let srgb = NSColor(color).usingColorSpace(.sRGB) {
+            srgb.getRed(&r, green: &g, blue: &b, alpha: &a)
+        }
+        #else
         UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+        #endif
         return SIMD3<Float>(Float(max(0, min(1, r))), Float(max(0, min(1, g))), Float(max(0, min(1, b))))
     }
 
