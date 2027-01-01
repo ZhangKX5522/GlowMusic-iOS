@@ -114,15 +114,20 @@ struct ArtistDetailView: View {
             }
             .ignoresSafeArea(edges: .top)
         }
-        // 严禁在 NavigationStack 子页使用 .preferredColorScheme(.dark)，避免退出返回浅色主页时全屏卡黑
+        // 严禁在 NavigationStack 子页使用 .preferredColorScheme(.dark)，避免退出返回浅色主页时全屏卡黑；
+        // 仅在 iOS 对导航栏指定暗色样式（macOS 上 .navigationBar 映射至 .windowToolbar，严禁篡改）
+        #if os(iOS)
         .toolbarColorScheme(.dark, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
+        #endif
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showBioSheet) {
             if let p = activeProfile {
                 ArtistBioSheetView(profile: p, themeColor: themeColor)
                     .environment(player)
+                    #if os(iOS)
                     .preferredColorScheme(.dark)
+                    #endif
             }
         }
         .onAppear {
@@ -782,7 +787,9 @@ private struct ArtistAllSongsView: View {
         }
         .navigationTitle("\(artistName) · 歌曲排行")
         .navigationBarTitleDisplayMode(.inline)
+        #if os(iOS)
         .toolbarColorScheme(.dark, for: .navigationBar)
+        #endif
     }
 }
 

@@ -82,8 +82,9 @@ struct RootTabView: View {
         }
         .sheet(isPresented: $showMiniQueueSheet) {
             QueueSheetView()
+                #if os(iOS)
                 .preferredColorScheme(.dark)
-                #if os(macOS)
+                #else
                 .frame(minWidth: 440, minHeight: 520)
                 #endif
         }
@@ -200,36 +201,38 @@ struct RootTabView: View {
             } detail: {
                 macOSDetailContent
                     .id(selectedSidebarItem)
-                    .safeAreaPadding(.bottom, player.isPlayerExpanded ? 0 : 88)
+                    .safeAreaPadding(.bottom, 88)
                     .overlay(alignment: .bottom) {
-                        if !player.isPlayerExpanded {
-                            MiniPlayerBarView(
-                                isSystemDarkMode: colorScheme == .dark,
-                                isRegularWide: macMiniBarWidth >= PlayerLayout.wideBarMinimum,
-                                onOpenQueue: { showMiniQueueSheet = true }
-                            )
-                            .frame(height: 64)
-                            .frame(maxWidth: 696)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { macMiniBarWidth = $0 }
-                            .glassEffect(.regular.interactive(), in: .capsule)
-                            .padding(.horizontal, 24)
-                            .padding(.bottom, 14)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                        }
+                        MiniPlayerBarView(
+                            isSystemDarkMode: colorScheme == .dark,
+                            isRegularWide: macMiniBarWidth >= PlayerLayout.wideBarMinimum,
+                            onOpenQueue: { showMiniQueueSheet = true }
+                        )
+                        .frame(height: 64)
+                        .frame(maxWidth: 696)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { macMiniBarWidth = $0 }
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 14)
+                        .allowsHitTesting(!player.isPlayerExpanded)
+                        .accessibilityHidden(player.isPlayerExpanded)
                     }
             }
-            .opacity(player.isPlayerExpanded ? 0 : 1)
+            .transaction { $0.animation = nil }
             .allowsHitTesting(!player.isPlayerExpanded)
+            .accessibilityHidden(player.isPlayerExpanded)
 
-            // 全窗口沉浸双栏播放页（复用 120Hz 原生 Metal 逐字舞台 + 左封面 5 键播控）
+            // 全窗口沉浸双栏播放页（纯不透明独立顶层覆盖，严禁外层弹簧动画波及 NavigationSplitView 与 windowToolbar）
             if player.isPlayerExpanded {
-                NowPlayingSheetView {
-                    withAnimation(.spring(duration: 0.34, bounce: 0.04)) {
+                ZStack {
+                    Color(red: 0.06, green: 0.06, blue: 0.09)
+                        .ignoresSafeArea()
+                    NowPlayingSheetView {
                         player.isPlayerExpanded = false
                     }
+                    .ignoresSafeArea()
                 }
-                .ignoresSafeArea()
-                .transition(.opacity.combined(with: .scale(scale: 0.975)))
+                .environment(\.colorScheme, .dark)
                 .zIndex(100)
             }
 
@@ -256,7 +259,6 @@ struct RootTabView: View {
                 .zIndex(200)
             }
         }
-        .animation(.spring(duration: 0.34, bounce: 0.04), value: player.isPlayerExpanded)
         .toolbarVisibility(player.isPlayerExpanded ? .hidden : .visible, for: .windowToolbar)
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)

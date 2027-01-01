@@ -319,10 +319,8 @@ struct MacMenuBarPlayerView: View {
             openWindow(id: "main")
         }
         if expandLyrics && player.currentTrack != nil {
-            withAnimation(.spring(duration: 0.34, bounce: 0.04)) {
-                player.showLyrics = true
-                player.isPlayerExpanded = true
-            }
+            player.showLyrics = true
+            player.isPlayerExpanded = true
         }
     }
 }

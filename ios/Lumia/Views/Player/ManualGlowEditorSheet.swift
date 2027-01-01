@@ -250,9 +250,11 @@ struct ManualGlowEditorSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        // 强制 Sheet 底层 UIKit 容器与 SwiftUI 内容统一锁定深色，根治系统浅色模式下弹出/拖拽时白底与黑底闪变
+        // iOS 强制 Sheet 底层 UIKit 容器与 SwiftUI 内容统一锁定深色，根治系统浅色模式下弹出/拖拽时白底与黑底闪变；
+        // macOS 遵循原生窗口外观，避免反向污染主窗口 NSAppearance
+        #if os(iOS)
         .preferredColorScheme(.dark)
-        #if os(macOS)
+        #else
         .frame(minWidth: 500, idealWidth: 560, minHeight: 520, idealHeight: 620)
         #endif
     }

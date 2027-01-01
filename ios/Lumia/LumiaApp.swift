@@ -123,9 +123,7 @@ struct LumiaApp: App {
                     }
                     appDelegate.onEscapeKeyPressed = { [playerStore] in
                         if playerStore.isPlayerExpanded {
-                            withAnimation(.spring(duration: 0.34, bounce: 0.04)) {
-                                playerStore.isPlayerExpanded = false
-                            }
+                            playerStore.isPlayerExpanded = false
                         }
                     }
                 }
@@ -173,21 +171,17 @@ struct LumiaApp: App {
                 Divider()
 
                 Button(playerStore.isPlayerExpanded ? "收起沉浸播放页" : "展开沉浸逐字舞台") {
-                    withAnimation(.spring(duration: 0.36, bounce: 0.04)) {
-                        if !playerStore.isPlayerExpanded {
-                            playerStore.showLyrics = true
-                        }
-                        playerStore.isPlayerExpanded.toggle()
+                    if !playerStore.isPlayerExpanded {
+                        playerStore.showLyrics = true
                     }
+                    playerStore.isPlayerExpanded.toggle()
                 }
                 .keyboardShortcut("l", modifiers: .command)
                 .disabled(playerStore.currentTrack == nil)
 
                 Button("搜索曲库") {
                     if playerStore.isPlayerExpanded {
-                        withAnimation(.spring(duration: 0.32, bounce: 0.04)) {
-                            playerStore.isPlayerExpanded = false
-                        }
+                        playerStore.isPlayerExpanded = false
                     }
                     NotificationCenter.default.post(name: .lumiaMacFocusSearch, object: nil)
                 }

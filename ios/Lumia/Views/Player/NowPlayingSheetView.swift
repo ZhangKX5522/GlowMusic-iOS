@@ -438,11 +438,15 @@ struct NowPlayingSheetView: View {
                 #endif
                 .sheet(isPresented: $showQueueSheet) {
                     QueueSheetView()
+                        #if os(iOS)
                         .preferredColorScheme(.dark)
+                        #endif
                 }
                 .sheet(isPresented: $showManualGlowSheet) {
                     ManualGlowEditorSheet()
+                        #if os(iOS)
                         .preferredColorScheme(.dark)
+                        #endif
                 }
                 .sheet(isPresented: $showAddToPlaylistSheet) {
                     if let cur = player.currentTrack {
@@ -458,8 +462,14 @@ struct NowPlayingSheetView: View {
                     }
                 }
         }
-        // 在独立 fullScreenCover 内显式锁定暗色，既不影响底层浅色 TabView，又让顶部时间/电量/信号状态栏图标自动呈清晰纯白色
+        // iOS 在独立 fullScreenCover 内锁定暗色以适配白色状态栏；
+        // macOS 严禁在主窗口子视图使用 .preferredColorScheme(.dark)，否则会向上污染整个 NSWindow 与侧边栏/菜单外观且退出后卡黑，
+        // 仅向下注入 .environment(\.colorScheme, .dark) 即可完全隔离。
+        #if os(iOS)
         .preferredColorScheme(.dark)
+        #else
+        .environment(\.colorScheme, .dark)
+        #endif
     }
 
     // MARK: - 顶部下拉抓手（原版紧贴状态栏下方）

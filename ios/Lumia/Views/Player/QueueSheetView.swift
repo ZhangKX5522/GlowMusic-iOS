@@ -165,8 +165,9 @@ struct QueueSheetView: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        #if os(iOS)
         .preferredColorScheme(.dark)
-        #if os(macOS)
+        #else
         .frame(minWidth: 420, idealWidth: 460, minHeight: 480, idealHeight: 580)
         #endif
     }

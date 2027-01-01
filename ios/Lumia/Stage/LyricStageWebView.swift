@@ -939,6 +939,13 @@ final class StageHostContainerView: NSView {
         }
     }
 
+    func unmount() {
+        if let child = hostedView, child.superview === self {
+            child.removeFromSuperview()
+        }
+        hostedView = nil
+    }
+
     override func layout() {
         super.layout()
         if let child = hostedView, child.superview === self, child.frame != bounds {
@@ -961,7 +968,9 @@ struct LyricStageWebView: NSViewRepresentable {
         nsView.mount(controller.reusableStageView())
     }
 
-    static func dismantleNSView(_ nsView: StageHostContainerView, coordinator: ()) {}
+    static func dismantleNSView(_ nsView: StageHostContainerView, coordinator: ()) {
+        nsView.unmount()
+    }
 }
 
 final class LyricStageCoordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {

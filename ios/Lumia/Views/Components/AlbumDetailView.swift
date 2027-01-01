@@ -118,10 +118,13 @@ struct AlbumDetailView: View {
                 .padding(.bottom, 130)
             }
         }
-        // 严禁对 NavigationStack 子页设 .preferredColorScheme(.dark)，避免 pop 返回浅色主页时全窗卡黑；仅对导航栏指定暗色样式即可
+        // 严禁对 NavigationStack 子页设 .preferredColorScheme(.dark)，避免 pop 返回浅色主页时全窗卡黑；
+        // 仅在 iOS 对导航栏指定暗色样式（macOS 上 .navigationBar 映射至 .windowToolbar，严禁篡改）
+        #if os(iOS)
         .toolbarColorScheme(.dark, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
+        #endif
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showNotesSheet) {
             if let notes = activeProfile?.editorialNotes?.trimmingCharacters(in: .whitespacesAndNewlines), !notes.isEmpty {
                 AlbumEditorialNotesSheet(title: displayTitle, notes: notes)
