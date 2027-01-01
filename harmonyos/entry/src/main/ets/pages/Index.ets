@@ -15,6 +15,7 @@ import {
   PlayerStore
 } from 'lumia_core';
 import {
+  CatalogDetailSheet,
   DiscoverView,
   LibraryView,
   LumiaSymbols,
@@ -207,6 +208,16 @@ struct Index {
     })
   }
 
+  @Builder
+  detailSheetContent() {
+    CatalogDetailSheet({
+      store: this.store,
+      onClose: () => {
+        this.store.isDetailSheetOpen = false;
+      }
+    })
+  }
+
   private phoneFloatingTabStyle(): HdsTabsFloatingStyle {
     return {
       barSideMargin: 12,
@@ -320,6 +331,14 @@ struct Index {
       backgroundColor: LumiaTokens.PAGE_BG,
       onDisappear: () => {
         this.store.isSettingsSheetOpen = false;
+      }
+    })
+    .bindSheet(this.store.isDetailSheetOpen, this.detailSheetContent(), {
+      detents: [SheetSize.LARGE],
+      dragBar: true,
+      backgroundColor: LumiaTokens.PAGE_BG,
+      onDisappear: () => {
+        this.store.isDetailSheetOpen = false;
       }
     })
   }

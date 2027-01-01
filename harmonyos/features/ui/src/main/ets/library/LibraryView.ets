@@ -1,7 +1,9 @@
 import {
+  CatalogCard,
   formatTimeMMSS,
   getSyncPlatformLabel,
   HapticsManager,
+  PlatformLibrarySnapshot,
   PlayerStore,
   SyncPlatform,
   TrackItem
@@ -26,6 +28,7 @@ enum LibrarySubPage {
  * 资料库（首屏）：
  * - 右上角仅保留单一线性 `gearshape` 设置按钮；
  * - 顶部精简为 4 行统一品牌红入口（本地音乐 / 下载管理 / 最近播放 / 平台曲库）；
+ * - 平台曲库接入真实 `LibraryMirrorStore`（展示「我喜欢」+ 自建歌单 + 收藏歌单）；
  * - 下方 2 列圆角封面网格展示「我的收藏」。
  */
 @ComponentV2
@@ -39,6 +42,23 @@ export struct LibraryView {
   private platformEntryTitle(): string {
     const platforms = this.store.sourcePolicy.enabledSyncPlatforms;
     return platforms.length === 1 ? getSyncPlatformLabel(platforms[0]) : '平台曲库';
+  }
+
+  private platformAccountLabel(platform: SyncPlatform): string {
+    if (platform === SyncPlatform.NETEASE) {
+      return this.store.neteaseAccount.loggedIn ? this.store.neteaseAccount.message : '未登录';
+    }
+    if (platform === SyncPlatform.BILIBILI) {
+      return this.store.bilibiliAccount.loggedIn ? this.store.bilibiliAccount.message : '未登录';
+    }
+    if (platform === SyncPlatform.QQ) {
+      return this.store.qqAccount.loggedIn ? this.store.qqAccount.message : '未登录';
+    }
+    return this.store.kugouAccount.loggedIn ? this.store.kugouAccount.message : '未登录';
+  }
+
+  private activeMirrorSnapshot(): PlatformLibrarySnapshot | undefined {
+    return this.store.mirrorStore.snapshot(this.activePlatform);
   }
 
   private addTrackToFirstOrNewPlaylist(track: TrackItem): void {
@@ -180,7 +200,7 @@ export struct LibraryView {
                     track: item,
                     isCurrent: this.store.currentTrack?.canonicalKey === item.canonicalKey,
                     isPlaying: this.store.isPlaying,
-                    isFavorite: this.store.library.isFavorite(item),
+                    isFavorite: this.store.isTrackLiked(item),
                     onPlay: () => {
                       this.store.playTrack(item, {
                         queue: this.store.library.recent,
@@ -189,7 +209,7 @@ export struct LibraryView {
                       });
                     },
                     onToggleFavorite: () => {
-                      this.store.library.toggleFavorite(item);
+                      this.store.toggleFavorite(item);
                     },
                     onMoreMenu: () => {
                       this.addTrackToFirstOrNewPlaylist(item);
@@ -227,7 +247,7 @@ export struct LibraryView {
             .fontSize(18)
             .fontWeight(600)
             .fontColor(LumiaTokens.TEXT_PRIMARY)
-          Text('支持系统音频导入与局域网 Wi-Fi 传歌（Phase 7 完整接入）')
+          Text('支持系统音频导入与局域网 Wi-Fi 传歌（Phase 7 接入）')
             .fontSize(13)
             .fontColor(LumiaTokens.TEXT_SECONDARY)
             .textAlign(TextAlign.Center)
@@ -268,7 +288,7 @@ export struct LibraryView {
             .fontSize(18)
             .fontWeight(600)
             .fontColor(LumiaTokens.TEXT_PRIMARY)
-          Text('后台批量流式落盘与鸿蒙实况窗进度将于 Phase 6 接入')
+          Text('后台批量流式落盘与实况窗进度将于 Phase 6 接入')
             .fontSize(13)
             .fontColor(LumiaTokens.TEXT_SECONDARY)
             .textAlign(TextAlign.Center)
@@ -283,37 +303,178 @@ export struct LibraryView {
       .backgroundColor(LumiaTokens.PAGE_BG)
     } else if (this.subPage === LibrarySubPage.PLATFORM) {
       Column() {
-        this.subPageHeader(this.platformEntryTitle(), '')
-        Column({ space: 12 }) {
-          ForEach(
-            this.store.sourcePolicy.enabledSyncPlatforms,
-            (platform: SyncPlatform) => {
-              Row({ space: 12 }) {
-                SymbolGlyph(LumiaSymbols.TAB_LIBRARY)
-                  .fontSize(22)
-                  .fontColor([LumiaTokens.ACCENT])
-                Column({ space: 3 }) {
+        this.subPageHeader(this.platformEntryTitle(), '同步', () => {
+          HapticsManager.tap();
+          void this.store.mirrorStore.refresh(this.activePlatform, true);
+        })
+
+        // 多平台切换胶囊（仅开启扩展音源时展示）
+        if (this.store.sourcePolicy.enabledSyncPlatforms.length > 1) {
+          Row({ space: 8 }) {
+            ForEach(
+              this.store.sourcePolicy.enabledSyncPlatforms,
+              (platform: SyncPlatform) => {
+                Button({ type: ButtonType.Capsule }) {
                   Text(getSyncPlatformLabel(platform))
-                    .fontSize(16)
-                    .fontWeight(600)
-                    .fontColor(LumiaTokens.TEXT_PRIMARY)
-                  Text('我喜欢与平台歌单同步（Phase 3 协议层接入）')
-                    .fontSize(12)
-                    .fontColor(LumiaTokens.TEXT_SECONDARY)
+                    .fontSize(13)
+                    .fontColor(this.activePlatform === platform ? '#FFFFFFFF' : LumiaTokens.TEXT_PRIMARY)
+                    .padding({ left: 12, right: 12, top: 6, bottom: 6 })
                 }
-                .alignItems(HorizontalAlign.Start)
-                .layoutWeight(1)
-              }
-              .width('100%')
-              .padding(16)
-              .borderRadius(LumiaTokens.RADIUS_CARD)
-              .backgroundColor(LumiaTokens.CARD_BG)
-            },
-            (platform: SyncPlatform) => platform
-          )
+                .backgroundColor(this.activePlatform === platform ? LumiaTokens.ACCENT : LumiaTokens.CHIP_BG)
+                .onClick(() => {
+                  this.activePlatform = platform;
+                })
+              },
+              (platform: SyncPlatform) => platform
+            )
+          }
+          .width('100%')
+          .padding({ left: 16, right: 16, bottom: 10 })
         }
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 8 })
+
+        Scroll() {
+          Column({ space: 14 }) {
+            // 账号状态顶卡
+            Row({ space: 12 }) {
+              SymbolGlyph(LumiaSymbols.HEART_FILL)
+                .fontSize(26)
+                .fontColor([LumiaTokens.ACCENT])
+              Column({ space: 3 }) {
+                Text(getSyncPlatformLabel(this.activePlatform))
+                  .fontSize(17)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(LumiaTokens.TEXT_PRIMARY)
+                Text(this.platformAccountLabel(this.activePlatform))
+                  .fontSize(13)
+                  .fontColor(LumiaTokens.TEXT_SECONDARY)
+                  .maxLines(1)
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+
+              GlassCapsuleActionButton({
+                label: '账号',
+                onTap: () => {
+                  this.store.isSettingsSheetOpen = true;
+                }
+              })
+            }
+            .width('calc(100% - 32vp)')
+            .margin({ left: 16, right: 16 })
+            .padding(16)
+            .borderRadius(LumiaTokens.RADIUS_CARD)
+            .backgroundColor(LumiaTokens.CARD_BG)
+
+            if (this.activeMirrorSnapshot() !== undefined) {
+              // 我喜欢
+              if (this.activeMirrorSnapshot()!.likedTracks.length > 0) {
+                Column({ space: 8 }) {
+                  Row() {
+                    Text('我喜欢')
+                      .fontSize(18)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(LumiaTokens.TEXT_PRIMARY)
+                    Blank()
+                    Text(`${this.activeMirrorSnapshot()!.likedTracks.length} 首`)
+                      .fontSize(13)
+                      .fontColor(LumiaTokens.TEXT_SECONDARY)
+                      .fontFeature('"tnum" 1')
+                  }
+                  .width('100%')
+                  .padding({ left: 16, right: 16 })
+
+                  Column() {
+                    ForEach(
+                      this.activeMirrorSnapshot()!.likedTracks.slice(0, 20),
+                      (track: TrackItem, idx: number) => {
+                        UnifiedTrackRow({
+                          track,
+                          isCurrent: this.store.currentTrack?.canonicalKey === track.canonicalKey,
+                          isPlaying: this.store.isPlaying,
+                          isFavorite: this.store.isTrackLiked(track),
+                          onPlay: () => {
+                            const full = this.activeMirrorSnapshot()!.likedTracks;
+                            this.store.playTrack(track, { queue: full, index: idx, autoPlay: true });
+                          },
+                          onToggleFavorite: () => {
+                            this.store.toggleFavorite(track);
+                          },
+                          onMoreMenu: () => {
+                            this.addTrackToFirstOrNewPlaylist(track);
+                          }
+                        })
+                        if (idx < Math.min(20, this.activeMirrorSnapshot()!.likedTracks.length) - 1) {
+                          Divider().color(LumiaTokens.DIVIDER).margin({ left: 76, right: 16 })
+                        }
+                      },
+                      (track: TrackItem) => `ml_${track.canonicalKey}`
+                    )
+                  }
+                  .width('calc(100% - 32vp)')
+                  .margin({ left: 16, right: 16 })
+                  .borderRadius(LumiaTokens.RADIUS_CARD)
+                  .backgroundColor(LumiaTokens.CARD_BG)
+                  .clip(true)
+                }
+              }
+
+              // 自建与收藏歌单
+              if (this.activeMirrorSnapshot()!.createdPlaylists.length > 0 || this.activeMirrorSnapshot()!.collectedPlaylists.length > 0) {
+                Column({ space: 8 }) {
+                  Text('同步歌单')
+                    .fontSize(18)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(LumiaTokens.TEXT_PRIMARY)
+                    .width('100%')
+                    .padding({ left: 16, right: 16 })
+
+                  Column() {
+                    ForEach(
+                      [...this.activeMirrorSnapshot()!.createdPlaylists, ...this.activeMirrorSnapshot()!.collectedPlaylists],
+                      (pl: CatalogCard) => {
+                        Row({ space: 12 }) {
+                          ArtworkThumbnail({ artworkUrl: pl.artworkUrl, sizeVp: 48, radiusVp: 8 })
+                          Column({ space: 3 }) {
+                            Text(pl.title)
+                              .fontSize(15)
+                              .fontWeight(FontWeight.Medium)
+                              .fontColor(LumiaTokens.TEXT_PRIMARY)
+                              .maxLines(1)
+                              .textOverflow({ overflow: TextOverflow.Ellipsis })
+                            Text(pl.subtitle)
+                              .fontSize(12)
+                              .fontColor(LumiaTokens.TEXT_SECONDARY)
+                              .maxLines(1)
+                          }
+                          .alignItems(HorizontalAlign.Start)
+                          .layoutWeight(1)
+
+                          SymbolGlyph(LumiaSymbols.CHEVRON_RIGHT)
+                            .fontSize(13)
+                            .fontColor([LumiaTokens.TEXT_TERTIARY])
+                        }
+                        .width('100%')
+                        .padding({ left: 14, right: 14, top: 10, bottom: 10 })
+                        .onClick(() => {
+                          void this.store.openCatalogCard(pl);
+                        })
+                      },
+                      (pl: CatalogCard) => `mpl_${pl.backend}_${pl.id}`
+                    )
+                  }
+                  .width('calc(100% - 32vp)')
+                  .margin({ left: 16, right: 16 })
+                  .borderRadius(LumiaTokens.RADIUS_CARD)
+                  .backgroundColor(LumiaTokens.CARD_BG)
+                  .clip(true)
+                }
+              }
+            }
+          }
+          .width('100%')
+          .padding({ bottom: LumiaTokens.BOTTOM_CLEARANCE })
+        }
+        .layoutWeight(1)
       }
       .width('100%')
       .height('100%')
@@ -321,7 +482,6 @@ export struct LibraryView {
     } else {
       Scroll() {
         Column({ space: 18 }) {
-          // 顶部大标题 + 单一线性设置图标
           Row() {
             Text('资料库')
               .fontSize(LumiaTokens.TITLE_LARGE)
@@ -345,7 +505,6 @@ export struct LibraryView {
           .width('100%')
           .padding({ left: 16, right: 16, top: Math.max(14, this.topSafeVp + 8) })
 
-          // 精简 4 行统一品牌红入口
           Column() {
             this.entryRow(LumiaSymbols.FOLDER_FILL, '本地音乐', '', () => {
               this.subPage = LibrarySubPage.LOCAL;
@@ -364,9 +523,15 @@ export struct LibraryView {
               }
             )
             Divider().color(LumiaTokens.DIVIDER).margin({ left: 56 })
-            this.entryRow(LumiaSymbols.TAB_LIBRARY, this.platformEntryTitle(), '', () => {
-              this.subPage = LibrarySubPage.PLATFORM;
-            })
+            this.entryRow(
+              LumiaSymbols.TAB_LIBRARY,
+              this.platformEntryTitle(),
+              this.store.neteaseAccount.loggedIn ? this.store.neteaseAccount.nickname : '',
+              () => {
+                this.activePlatform = this.store.sourcePolicy.enabledSyncPlatforms[0];
+                this.subPage = LibrarySubPage.PLATFORM;
+              }
+            )
           }
           .width('calc(100% - 32vp)')
           .margin({ left: 16, right: 16 })

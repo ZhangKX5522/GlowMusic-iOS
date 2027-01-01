@@ -20,3 +20,4 @@ export { PlaylistDetailView } from './src/main/ets/playlists/PlaylistDetailView'
 export { DiscoverView } from './src/main/ets/discover/DiscoverView';
 export { SearchView } from './src/main/ets/search/SearchView';
 export { SettingsSheet } from './src/main/ets/settings/SettingsSheet';
+export { CatalogDetailSheet } from './src/main/ets/detail/CatalogDetailSheet';

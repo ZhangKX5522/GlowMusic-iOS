@@ -27,10 +27,11 @@
 - **多播放列表与独立断点状态持久化**：每个播放列表独立保存当前曲目、精确分秒与暂停/播放状态，切换列表绝不清空旧进度。
 - **120Hz Metal 逐字歌词舞台 + 后台批量下载 + 灵动岛 + 局域网 Wi-Fi 传歌**：全链路纯 Swift 原生实现。
 
-### HarmonyOS 端（Milestone 1：Phase 0 + Phase 1 + Phase 2 已就绪）
+### HarmonyOS 端（Phase 0 ～ Phase 3 已就绪）
 - **Phase 0（工程骨架与设计系统）**：多模块 Stage Model 工程（`entry` / `lumia_core` / `lumia_ui`），统一品牌红 Design Tokens、`sys.symbol` 符号体系、`HapticsManager`（`@kit.SensorServiceKit`），以及手机端 `@kit.UIDesignKit` `HdsTabs + HdsTabsFloatingStyle + HdsTabsMiniBar` / 折叠屏与平板端 `HdsSideBar` 响应式 4 Tab 壳。
 - **Phase 1（数据模型与原子持久化）**：1:1 对齐 iOS JSON Schema（`lumia-library-backup.json` 直接互通）、`@kit.CoreFileKit` `fileIo` 原子写盘（`tmp -> fsync -> rename` + `.backup.json` 灾难恢复与损坏隔离）、`@kit.AssetStoreKit` 硬件级凭据库、`MediaCacheConfig` 缓存预算与 `PlaylistStore` 多播放列表独立断点状态机。
 - **Phase 2（原生音频底座与系统播控）**：`@kit.MediaKit` `AVPlayer`（`fd://` 离线优先 + `media.createMediaSourceWithUrl` 自定义 Header + 0.5x–2.5x 倍速 + 备用 CDN 容灾 + 演示时钟）、`@kit.BasicServicesKit` 单调平滑进度锚点（140ms 防抖死区 / 650ms 硬对齐）、`@kit.AVSessionKit` 系统播控与原生桌面歌词、`@kit.BackgroundTasksKit` 后台音频保活、`AVCastPicker` 音频路由与 `PlayerStore` 全局协调器。
+- **Phase 3（多源协议直连与账号镜像同步）**：基于 `@kit.RemoteCommunicationKit`（`rcp`）纯 ArkTS 实现网易云（含播客搜索/节目单分页/订阅与 26KB 付费假成功拦截）、哔哩哔哩（SPI `buvid3/4`、WBI 签名、6 大官方榜单、3 级搜索、多 P/合集、DASH 音轨 `Referer` 注入与标题清洗）、QQ 音乐（`musicu.fcg` + `shc6` + `CgiGetVkey`）、酷狗概念版（`appid=3116` + 签名 + `dfid`）与可选电脑桥接服务；集成 `@kit.ScanKit` 原生扫码登录、`LibraryMirrorStore` 代次隔离镜像与 `FavoriteCoordinator` 统一红心 Outbox 协调器，全面遵循 `AudioSourcePolicy` 零冗余请求策略。
 
 ---
 

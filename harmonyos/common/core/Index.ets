@@ -122,6 +122,119 @@ export {
   LibraryBackupBundleData
 } from './src/main/ets/models/LibraryBackupModel';
 
+// Network & Crypto
+export {
+  buildUrlWithQuery,
+  decodeHtmlEntities,
+  defaultHttpTransport,
+  encodeFormPairs,
+  HttpQueryPair,
+  HttpRequestParams,
+  HttpResponseResult,
+  HttpTransport,
+  JsonObj,
+  parseJsonObject,
+  RcpHttpTransport,
+  rfc3986Encode,
+  upgradeHttpsUrl
+} from './src/main/ets/network/HttpClient';
+
+export {
+  base64DecodeBytes,
+  base64EncodeBytes,
+  base64EncodeString,
+  calcQqGtk,
+  calcQqPtqrToken,
+  md5Hex,
+  sha256Hex
+} from './src/main/ets/network/CryptoUtil';
+
+// Music & Podcast Protocols
+export {
+  BilibiliAccountInfo,
+  CatalogSearchBucket,
+  CatalogSearchPlatformBuckets,
+  CatalogSearchResult,
+  CatalogSearchSourceUpdate,
+  DirectStream,
+  DownloadResolveOutcome,
+  DownloadResolveStatus,
+  emptyBilibiliAccount,
+  emptyCatalogSearchResult,
+  emptyKugouAccount,
+  emptyNetEaseAccount,
+  emptyQQAccount,
+  emptySearchBucket,
+  KugouAccountInfo,
+  mimeTypeForAudioExt,
+  NetEaseAccountInfo,
+  normalizeTrackToken,
+  QQAccountInfo,
+  QRPollResponse,
+  QRStartResponse,
+  rankBestTrackMatches,
+  ResolvedDirectPlayback
+} from './src/main/ets/music/MusicTypes';
+
+export {
+  NetEasePodcastHomeResult,
+  NetEaseQrPollOutcome,
+  NeteaseService,
+  NetEaseUserLikedTracksResult,
+  NetEaseUserPlaylistsResult
+} from './src/main/ets/music/NeteaseService';
+
+export {
+  BilibiliAccountFavoritesResult,
+  BilibiliQrPollOutcome,
+  BilibiliService,
+  CleanedLyricQuery
+} from './src/main/ets/music/BilibiliService';
+
+export {
+  QqCookieFields,
+  QqService,
+  QqUserLibraryPayload
+} from './src/main/ets/music/QqService';
+
+export {
+  KugouQrPollOutcome,
+  KugouService,
+  KugouStoredSession,
+  KugouUserLibraryPayload
+} from './src/main/ets/music/KugouService';
+
+export { AppleCatalogService } from './src/main/ets/music/AppleCatalogService';
+
+export {
+  NativeMusicHub,
+  StreamResolutionOptions
+} from './src/main/ets/music/NativeMusicHub';
+
+export {
+  BridgeAPIClient,
+  BridgeHealthStatus
+} from './src/main/ets/music/BridgeAPIClient';
+
+// Account Mirror & Favorite Sync
+export {
+  AccountLibraryProvider,
+  AccountScope,
+  attachLiveSyncProviders,
+  FavoriteCoordinator,
+  FavoriteSyncProvider,
+  FavoriteWriteReceipt,
+  FULL_LIBRARY_CAPABILITIES,
+  LibraryCapabilities,
+  LibraryMirrorStore,
+  parseSyncPlatform,
+  PlatformLibrarySnapshot,
+  PlatformLibrarySnapshotData,
+  READ_ONLY_LIBRARY_CAPABILITIES,
+  RemoteFavoriteState,
+  SyncCoverage
+} from './src/main/ets/sync/AccountLibrarySync';
+
 // Storage
 export {
   AtomicJsonFileWriter,

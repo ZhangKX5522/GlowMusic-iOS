@@ -1,5 +1,7 @@
 import lumiaPhase1And2Tests from './LumiaPhase1And2.test';
+import lumiaPhase3Tests from './LumiaPhase3.test';
 
 export default function testsuite(): void {
   lumiaPhase1And2Tests();
+  lumiaPhase3Tests();
 }

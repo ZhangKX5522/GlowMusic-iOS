@@ -1,3 +1,5 @@
+import { image } from '@kit.ImageKit';
+import { generateBarcode, scanCore } from '@kit.ScanKit';
 import {
   ALL_HAPTIC_MODES,
   ALL_MEDIA_CACHE_LIMITS,
@@ -7,18 +9,22 @@ import {
   getMediaCacheLimitLabel,
   getNetEaseQualityLabel,
   getStageRenderMetrics,
+  getSyncPlatformLabel,
   HapticFeedbackMode,
   HapticsManager,
   MediaCacheLimitOption,
   NetEaseQuality,
   PlayerStore,
-  StageRenderProfile
+  StageRenderProfile,
+  SyncPlatform
 } from 'lumia_core';
 import { LumiaTokens } from '../theme/DesignTokens';
+import { GlassCapsuleActionButton } from '../theme/GlassComponents';
 import { LumiaSymbols } from '../theme/SymbolMap';
 
 enum SettingsSubPage {
   ROOT = 'root',
+  ACCOUNT_LOGIN = 'accountLogin',
   SECONDARY_SOURCES = 'secondarySources',
   LYRICS_DISPLAY = 'lyricsDisplay',
   BRIDGE = 'bridge'
@@ -32,11 +38,11 @@ const ALL_RENDER_PROFILES: StageRenderProfile[] = [
 
 /**
  * 设置页（严格按使用频率重构为 5 个极简分组，零冗长说明 footer）：
- * 1) 账号与音源（网易云主源 + 二级页按需开启 QQ/酷狗/哔哩哔哩/Apple Music 搜索）
+ * 1) 账号与音源（网易云主源 + 扫码/Cookie 登录 + 二级页按需开启 B 站/QQ/酷狗/Apple Music 搜索）
  * 2) 音质与下载
- * 3) 封面与歌词缓存（上限配置 + 实时体积 + 分类清理）
- * 4) 歌词与显示（二级页：全平台歌词竞速开关 / 桌面歌词 / 舞台档位 / 触感）
- * 5) 备份与连接（资料库备份 + 折叠进二级页的电脑桥接服务）
+ * 3) 封面与歌词缓存
+ * 4) 歌词与显示
+ * 5) 备份与连接（电脑桥接服务折叠进二级页）
  */
 @ComponentV2
 export struct SettingsSheet {
@@ -44,11 +50,118 @@ export struct SettingsSheet {
   @Event onClose: () => void = () => {};
 
   @Local subPage: SettingsSubPage = SettingsSubPage.ROOT;
+  @Local activeLoginPlatform: SyncPlatform = SyncPlatform.NETEASE;
+  @Local cookieDraft: string = '';
+  @Local qrPixelMap: image.PixelMap | undefined = undefined;
+  @Local qrStatusText: string = '';
+  @Local qrKey: string = '';
   @Local bridgeInput: string = '';
+
+  private qrPollTimerId: number = -1;
+  private qrPollingInFlight: boolean = false;
 
   aboutToAppear(): void {
     this.bridgeInput = this.store.bridgeHost;
     this.store.refreshCacheUsage();
+  }
+
+  aboutToDisappear(): void {
+    this.stopQrPolling();
+    this.releaseQrPixelMap();
+  }
+
+  private releaseQrPixelMap(): void {
+    if (this.qrPixelMap !== undefined) {
+      const old = this.qrPixelMap;
+      this.qrPixelMap = undefined;
+      void old.release();
+    }
+  }
+
+  private stopQrPolling(): void {
+    if (this.qrPollTimerId !== -1) {
+      clearInterval(this.qrPollTimerId);
+      this.qrPollTimerId = -1;
+    }
+    this.qrPollingInFlight = false;
+  }
+
+  private openAccountSubPage(platform: SyncPlatform): void {
+    this.stopQrPolling();
+    this.releaseQrPixelMap();
+    this.activeLoginPlatform = platform;
+    this.cookieDraft = '';
+    this.qrStatusText = '';
+    this.qrKey = '';
+    this.subPage = SettingsSubPage.ACCOUNT_LOGIN;
+  }
+
+  private isPlatformLoggedIn(platform: SyncPlatform): boolean {
+    if (platform === SyncPlatform.NETEASE) { return this.store.neteaseAccount.loggedIn; }
+    if (platform === SyncPlatform.BILIBILI) { return this.store.bilibiliAccount.loggedIn; }
+    if (platform === SyncPlatform.QQ) { return this.store.qqAccount.loggedIn; }
+    return this.store.kugouAccount.loggedIn;
+  }
+
+  private platformStatusSummary(platform: SyncPlatform): string {
+    if (platform === SyncPlatform.NETEASE) {
+      return this.store.neteaseAccount.loggedIn ? this.store.neteaseAccount.nickname : '未登录';
+    }
+    if (platform === SyncPlatform.BILIBILI) {
+      return this.store.bilibiliAccount.loggedIn ? this.store.bilibiliAccount.nickname : '未登录';
+    }
+    if (platform === SyncPlatform.QQ) {
+      return this.store.qqAccount.loggedIn ? this.store.qqAccount.nickname : '未登录';
+    }
+    return this.store.kugouAccount.loggedIn ? this.store.kugouAccount.nickname : '未登录';
+  }
+
+  private async beginQrLogin(): Promise<void> {
+    this.stopQrPolling();
+    this.releaseQrPixelMap();
+    this.qrStatusText = '正在生成二维码…';
+    const platform = this.activeLoginPlatform;
+    const start = await this.store.startQrLogin(platform);
+    if (!start.ok || start.key === undefined) {
+      this.qrStatusText = start.error ?? '二维码生成失败';
+      return;
+    }
+    this.qrKey = start.key;
+    this.qrStatusText = start.message ?? '请扫码登录';
+
+    if (start.qrUrl !== undefined && start.qrUrl.length > 0) {
+      try {
+        const opts: generateBarcode.CreateOptions = {
+          scanType: scanCore.ScanType.QR_CODE,
+          width: 360,
+          height: 360,
+          margin: 2,
+          level: generateBarcode.ErrorCorrectionLevel.LEVEL_M
+        };
+        this.qrPixelMap = await generateBarcode.createBarcode(start.qrUrl, opts);
+      } catch {
+        this.qrStatusText = '二维码渲染失败，可改用 Cookie 登录';
+      }
+    }
+
+    this.qrPollTimerId = setInterval(() => {
+      if (this.qrKey.length === 0 || this.qrPollingInFlight) { return; }
+      this.qrPollingInFlight = true;
+      void this.store.pollQrLogin(platform, this.qrKey).then((poll) => {
+        this.qrPollingInFlight = false;
+        this.qrStatusText = poll.message;
+        if (poll.loggedIn) {
+          this.stopQrPolling();
+          this.releaseQrPixelMap();
+          HapticsManager.success();
+          this.store.showTransientBanner(`${getSyncPlatformLabel(platform)}登录成功`);
+        } else if (poll.code === 800) {
+          this.stopQrPolling();
+        }
+      }).catch(() => {
+        this.qrPollingInFlight = false;
+      });
+    }, 2200);
   }
 
   private secondaryCountLabel(): string {
@@ -73,6 +186,7 @@ export struct SettingsSheet {
         .height(34)
         .backgroundColor(LumiaTokens.CHIP_BG)
         .onClick(() => {
+          this.stopQrPolling();
           HapticsManager.selection();
           this.subPage = SettingsSubPage.ROOT;
         })
@@ -93,6 +207,7 @@ export struct SettingsSheet {
       }
       .backgroundColor(LumiaTokens.CHIP_BG)
       .onClick(() => {
+        this.stopQrPolling();
         this.onClose();
       })
     }
@@ -121,6 +236,7 @@ export struct SettingsSheet {
         Text(valueText)
           .fontSize(14)
           .fontColor(LumiaTokens.TEXT_SECONDARY)
+          .maxLines(1)
           .flexShrink(0)
       }
       SymbolGlyph(LumiaSymbols.CHEVRON_RIGHT)
@@ -157,10 +273,135 @@ export struct SettingsSheet {
 
   build() {
     Column() {
-      if (this.subPage === SettingsSubPage.SECONDARY_SOURCES) {
+      if (this.subPage === SettingsSubPage.ACCOUNT_LOGIN) {
+        this.headerBar(getSyncPlatformLabel(this.activeLoginPlatform), true)
+        Scroll() {
+          Column({ space: 16 }) {
+            // 账号状态 + 简洁按钮（固定 2 字不截断）
+            Row({ space: 10 }) {
+              Column({ space: 3 }) {
+                Text(this.isPlatformLoggedIn(this.activeLoginPlatform) ? '已登录' : '未登录')
+                  .fontSize(16)
+                  .fontWeight(600)
+                  .fontColor(LumiaTokens.TEXT_PRIMARY)
+                Text(this.platformStatusSummary(this.activeLoginPlatform))
+                  .fontSize(13)
+                  .fontColor(LumiaTokens.TEXT_SECONDARY)
+                  .maxLines(1)
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+
+              if (this.activeLoginPlatform !== SyncPlatform.QQ) {
+                GlassCapsuleActionButton({
+                  label: '扫码',
+                  primary: true,
+                  onTap: () => {
+                    void this.beginQrLogin();
+                  }
+                })
+              }
+
+              if (this.isPlatformLoggedIn(this.activeLoginPlatform)) {
+                GlassCapsuleActionButton({
+                  label: '退出',
+                  onTap: () => {
+                    void this.store.logoutPlatform(this.activeLoginPlatform);
+                  }
+                })
+              }
+            }
+            .width('calc(100% - 32vp)')
+            .margin({ left: 16, right: 16 })
+            .padding(16)
+            .borderRadius(LumiaTokens.RADIUS_CARD)
+            .backgroundColor(LumiaTokens.CARD_BG)
+
+            // 二维码展示区（ScanKit 原生 PixelMap）
+            if (this.qrPixelMap !== undefined || this.qrStatusText.length > 0) {
+              Column({ space: 12 }) {
+                if (this.qrPixelMap !== undefined) {
+                  Image(this.qrPixelMap)
+                    .width(200)
+                    .height(200)
+                    .borderRadius(12)
+                    .backgroundColor('#FFFFFFFF')
+                    .padding(10)
+                }
+                Text(this.qrStatusText)
+                  .fontSize(13)
+                  .fontColor(LumiaTokens.TEXT_SECONDARY)
+                  .textAlign(TextAlign.Center)
+              }
+              .width('calc(100% - 32vp)')
+              .margin({ left: 16, right: 16 })
+              .padding(18)
+              .borderRadius(LumiaTokens.RADIUS_CARD)
+              .backgroundColor(LumiaTokens.CARD_BG)
+              .alignItems(HorizontalAlign.Center)
+            }
+
+            // 红心同步开关
+            Column() {
+              this.toggleRow(
+                '点喜欢同步到平台',
+                this.store.favoriteCoordinator.isSyncEnabled(this.activeLoginPlatform),
+                (v: boolean) => {
+                  this.store.favoriteCoordinator.setSyncEnabled(this.activeLoginPlatform, v);
+                }
+              )
+            }
+            .width('calc(100% - 32vp)')
+            .margin({ left: 16, right: 16 })
+            .borderRadius(LumiaTokens.RADIUS_CARD)
+            .backgroundColor(LumiaTokens.CARD_BG)
+
+            // Cookie 手动绑定
+            Column({ space: 10 }) {
+              Text('Cookie / 凭证绑定')
+                .fontSize(14)
+                .fontWeight(600)
+                .fontColor(LumiaTokens.TEXT_PRIMARY)
+                .width('100%')
+
+              TextInput({ placeholder: '粘贴 Cookie 或令牌', text: this.cookieDraft })
+                .height(44)
+                .borderRadius(10)
+                .backgroundColor(LumiaTokens.PAGE_BG)
+                .fontColor(LumiaTokens.TEXT_PRIMARY)
+                .placeholderColor(LumiaTokens.TEXT_TERTIARY)
+                .onChange((val: string) => {
+                  this.cookieDraft = val;
+                })
+
+              Button({ type: ButtonType.Capsule }) {
+                Text('验证并保存')
+                  .fontSize(14)
+                  .fontWeight(600)
+                  .fontColor('#FFFFFFFF')
+              }
+              .width('100%')
+              .height(42)
+              .backgroundColor(LumiaTokens.ACCENT)
+              .onClick(() => {
+                void this.store.savePlatformCookie(this.activeLoginPlatform, this.cookieDraft).then((ok) => {
+                  if (ok) { this.cookieDraft = ''; }
+                });
+              })
+            }
+            .width('calc(100% - 32vp)')
+            .margin({ left: 16, right: 16, bottom: 28 })
+            .padding(16)
+            .borderRadius(LumiaTokens.RADIUS_CARD)
+            .backgroundColor(LumiaTokens.CARD_BG)
+          }
+          .width('100%')
+        }
+        .layoutWeight(1)
+      } else if (this.subPage === SettingsSubPage.SECONDARY_SOURCES) {
         this.headerBar('其他音源', true)
         Scroll() {
-          Column() {
+          Column({ space: 12 }) {
             Column() {
               this.toggleRow('哔哩哔哩', this.store.sourcePolicy.enableBilibili, (v: boolean) => {
                 this.store.updateSourcePolicy((p) => { p.enableBilibili = v; });
@@ -183,6 +424,36 @@ export struct SettingsSheet {
             .borderRadius(LumiaTokens.RADIUS_CARD)
             .backgroundColor(LumiaTokens.CARD_BG)
             .clip(true)
+
+            if (
+              this.store.sourcePolicy.enableBilibili ||
+              this.store.sourcePolicy.enableQQMusic ||
+              this.store.sourcePolicy.enableKugou
+            ) {
+              this.sectionTitle('扩展账号登录')
+              Column() {
+                if (this.store.sourcePolicy.enableBilibili) {
+                  this.navRow('哔哩哔哩账号', this.platformStatusSummary(SyncPlatform.BILIBILI), () => {
+                    this.openAccountSubPage(SyncPlatform.BILIBILI);
+                  })
+                }
+                if (this.store.sourcePolicy.enableQQMusic) {
+                  this.navRow('QQ 音乐账号', this.platformStatusSummary(SyncPlatform.QQ), () => {
+                    this.openAccountSubPage(SyncPlatform.QQ);
+                  })
+                }
+                if (this.store.sourcePolicy.enableKugou) {
+                  this.navRow('酷狗概念版账号', this.platformStatusSummary(SyncPlatform.KUGOU), () => {
+                    this.openAccountSubPage(SyncPlatform.KUGOU);
+                  })
+                }
+              }
+              .width('calc(100% - 32vp)')
+              .margin({ left: 16, right: 16 })
+              .borderRadius(LumiaTokens.RADIUS_CARD)
+              .backgroundColor(LumiaTokens.CARD_BG)
+              .clip(true)
+            }
           }
           .width('100%')
           .padding({ bottom: 32 })
@@ -265,7 +536,7 @@ export struct SettingsSheet {
       } else if (this.subPage === SettingsSubPage.BRIDGE) {
         this.headerBar('电脑桥接服务', true)
         Column({ space: 14 }) {
-          TextInput({ placeholder: 'http://192.168.x.x:3210', text: this.bridgeInput })
+          TextInput({ placeholder: 'http://192.168.x.x:5174', text: this.bridgeInput })
             .height(46)
             .borderRadius(12)
             .backgroundColor(LumiaTokens.CARD_BG)
@@ -275,21 +546,37 @@ export struct SettingsSheet {
               this.bridgeInput = val;
             })
 
-          Button({ type: ButtonType.Capsule }) {
-            Text('保存地址')
-              .fontSize(15)
-              .fontWeight(600)
-              .fontColor('#FFFFFFFF')
+          Row({ space: 10 }) {
+            Button({ type: ButtonType.Capsule }) {
+              Text('保存地址')
+                .fontSize(15)
+                .fontWeight(600)
+                .fontColor('#FFFFFFFF')
+            }
+            .layoutWeight(1)
+            .height(44)
+            .backgroundColor(LumiaTokens.ACCENT)
+            .onClick(() => {
+              HapticsManager.success();
+              this.store.setBridgeHost(this.bridgeInput);
+              this.store.showTransientBanner('已保存桥接地址');
+            })
+
+            Button({ type: ButtonType.Capsule }) {
+              Text('测试连接')
+                .fontSize(15)
+                .fontWeight(600)
+                .fontColor(LumiaTokens.TEXT_PRIMARY)
+            }
+            .layoutWeight(1)
+            .height(44)
+            .backgroundColor(LumiaTokens.CARD_BG)
+            .onClick(() => {
+              this.store.setBridgeHost(this.bridgeInput);
+              void this.store.testBridgeConnection();
+            })
           }
           .width('100%')
-          .height(44)
-          .backgroundColor(LumiaTokens.ACCENT)
-          .onClick(() => {
-            HapticsManager.success();
-            this.store.setBridgeHost(this.bridgeInput);
-            this.store.showTransientBanner('已保存桥接服务地址');
-            this.subPage = SettingsSubPage.ROOT;
-          })
         }
         .width('100%')
         .padding({ left: 16, right: 16, top: 12 })
@@ -300,8 +587,8 @@ export struct SettingsSheet {
             // 1. 账号与音源
             this.sectionTitle('账号与音源')
             Column() {
-              this.navRow('网易云音乐', '主音源', () => {
-                this.store.showTransientBanner('网易云扫码与 Cookie 登录将于 Phase 3 接入');
+              this.navRow('网易云音乐', this.platformStatusSummary(SyncPlatform.NETEASE), () => {
+                this.openAccountSubPage(SyncPlatform.NETEASE);
               })
               Divider().color(LumiaTokens.DIVIDER).margin({ left: 16 })
               this.navRow('其他音源', this.secondaryCountLabel(), () => {
@@ -469,7 +756,7 @@ export struct SettingsSheet {
             .backgroundColor(LumiaTokens.CARD_BG)
             .clip(true)
 
-            // 5. 备份与连接（电脑桥接服务折叠进二级页）
+            // 5. 备份与连接
             this.sectionTitle('备份与连接')
             Column() {
               this.navRow('电脑桥接服务', this.store.bridgeHost.length > 0 ? '已配置' : '未配置', () => {

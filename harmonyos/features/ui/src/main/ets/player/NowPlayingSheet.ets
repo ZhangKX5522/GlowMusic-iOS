@@ -122,7 +122,11 @@ export struct NowPlayingSheet {
           })
 
           Column({ space: 2 }) {
-            Text(this.store.currentTrack?.backendBadge ?? 'Lumia')
+            Text(
+              this.store.currentQualityBadge.length > 0
+                ? `${this.store.currentTrack?.backendBadge ?? 'Lumia'} · ${this.store.currentQualityBadge}`
+                : (this.store.currentTrack?.backendBadge ?? 'Lumia')
+            )
               .fontSize(12)
               .fontWeight(FontWeight.Medium)
               .fontColor(LumiaTokens.PLAYER_TEXT_SECONDARY)
@@ -140,13 +144,13 @@ export struct NowPlayingSheet {
 
           Button({ type: ButtonType.Circle }) {
             SymbolGlyph(
-              this.store.currentTrack !== undefined && this.store.library.isFavorite(this.store.currentTrack)
+              this.store.currentTrack !== undefined && this.store.isTrackLiked(this.store.currentTrack)
                 ? LumiaSymbols.STAR_FILL
                 : LumiaSymbols.STAR
             )
               .fontSize(18)
               .fontColor([
-                this.store.currentTrack !== undefined && this.store.library.isFavorite(this.store.currentTrack)
+                this.store.currentTrack !== undefined && this.store.isTrackLiked(this.store.currentTrack)
                   ? LumiaTokens.ACCENT_HEX
                   : LumiaTokens.PLAYER_TEXT_PRIMARY
               ])
@@ -156,8 +160,7 @@ export struct NowPlayingSheet {
           .backgroundColor(LumiaTokens.PLAYER_GLASS_BG)
           .onClick(() => {
             if (this.store.currentTrack !== undefined) {
-              HapticsManager.tap();
-              this.store.library.toggleFavorite(this.store.currentTrack);
+              this.store.toggleFavorite(this.store.currentTrack);
             }
           })
         }

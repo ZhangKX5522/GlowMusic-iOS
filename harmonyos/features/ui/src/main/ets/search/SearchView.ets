@@ -1,19 +1,26 @@
 import {
+  CatalogCard,
   getSearchSourceLabel,
   HapticsManager,
   PlayerStore,
+  PodcastShow,
   SearchSourceFilter,
   TrackItem
 } from 'lumia_core';
 import { LumiaTokens } from '../theme/DesignTokens';
-import { GlassFilterChip, UnifiedTrackRow } from '../theme/GlassComponents';
+import {
+  ArtworkThumbnail,
+  GlassFilterChip,
+  UnifiedTrackRow
+} from '../theme/GlassComponents';
 import { LumiaSymbols } from '../theme/SymbolMap';
 
 /**
  * 搜索页（第四屏）：
  * - 顶部常驻圆角胶囊搜索框（无需下拉，打开即输）；
  * - 单排音源 +「播客」筛选胶囊；
- * - 空态仅保留自动换行的「最近搜索」历史流式胶囊，绝不堆叠推荐流。
+ * - 空态仅保留自动换行的「最近搜索」历史流式胶囊；
+ * - 提交后触发原生多源流式搜索（网易云 / 播客 / 按需开启的 B 站、QQ、酷狗、Apple Music）。
  */
 @ComponentV2
 export struct SearchView {
@@ -34,52 +41,33 @@ export struct SearchView {
   }
 
   private scopeLabel(scope: string): string {
-    if (scope === 'podcast') {
-      return '播客';
-    }
+    if (scope === 'podcast') { return '播客'; }
     return getSearchSourceLabel(scope as SearchSourceFilter);
-  }
-
-  private localMatchedTracks(): TrackItem[] {
-    const q = this.queryText.trim().toLowerCase();
-    if (q.length === 0) {
-      return [];
-    }
-    const pool: TrackItem[] = [];
-    const seen = new Set<string>();
-    const appendPool = (items: TrackItem[]): void => {
-      for (let i = 0; i < items.length; i++) {
-        const key = items[i].canonicalKey;
-        if (!seen.has(key)) {
-          seen.add(key);
-          pool.push(items[i]);
-        }
-      }
-    };
-    appendPool(this.store.library.favorites);
-    appendPool(this.store.library.recent);
-    appendPool(this.store.builtInDemoTracks);
-
-    return pool.filter((item: TrackItem) => {
-      return (
-        item.title.toLowerCase().includes(q) ||
-        item.artist.toLowerCase().includes(q) ||
-        item.album.toLowerCase().includes(q)
-      );
-    });
   }
 
   private submitSearch(): void {
     const trimmed = this.queryText.trim();
     if (trimmed.length === 0) {
+      this.store.clearSearchResults();
       return;
     }
-    this.store.recordSearchQuery(trimmed);
+    void this.store.performLiveSearch(trimmed, this.selectedScope);
+  }
+
+  private addTrackToFirstPlaylist(track: TrackItem): void {
+    if (this.store.playlists.playlists.length === 0) {
+      const created = this.store.playlists.createPlaylist('我的歌单', '', undefined, [track]);
+      this.store.showTransientBanner(`已加入「${created.name}」`);
+      return;
+    }
+    const target = this.store.playlists.playlists[0];
+    this.store.playlists.addTracks([track], target.id);
+    this.store.showTransientBanner(`已加入「${target.name}」`);
   }
 
   build() {
     Column({ space: 12 }) {
-      // 顶部大标题
+      // 大标题
       Row() {
         Text('搜索')
           .fontSize(LumiaTokens.TITLE_LARGE)
@@ -90,7 +78,7 @@ export struct SearchView {
       .width('100%')
       .padding({ left: 16, right: 16, top: Math.max(14, this.topSafeVp + 8) })
 
-      // 顶部常驻圆角胶囊搜索框（免下拉直接输入）
+      // 顶部常驻圆角胶囊搜索框（免下拉）
       Row({ space: 10 }) {
         Row({ space: 8 }) {
           SymbolGlyph(LumiaSymbols.TAB_SEARCH)
@@ -107,6 +95,9 @@ export struct SearchView {
             .enterKeyType(EnterKeyType.Search)
             .onChange((val: string) => {
               this.queryText = val;
+              if (val.trim().length === 0) {
+                this.store.clearSearchResults();
+              }
             })
             .onSubmit(() => {
               this.submitSearch();
@@ -123,6 +114,7 @@ export struct SearchView {
             .backgroundColor(Color.Transparent)
             .onClick(() => {
               this.queryText = '';
+              this.store.clearSearchResults();
             })
           }
         }
@@ -133,15 +125,15 @@ export struct SearchView {
         .backgroundColor(LumiaTokens.CARD_BG)
         .border({ width: 0.6, color: LumiaTokens.CHIP_BORDER })
 
-        if (this.queryText.length > 0) {
-          Text('取消')
+        if (this.queryText.trim().length > 0) {
+          Text('搜索')
             .fontSize(15)
-            .fontWeight(FontWeight.Medium)
+            .fontWeight(600)
             .fontColor(LumiaTokens.ACCENT)
             .flexShrink(0)
             .onClick(() => {
-              HapticsManager.selection();
-              this.queryText = '';
+              HapticsManager.tap();
+              this.submitSearch();
             })
         }
       }
@@ -159,6 +151,9 @@ export struct SearchView {
                 selected: this.selectedScope === scope,
                 onTap: () => {
                   this.selectedScope = scope;
+                  if (this.queryText.trim().length > 0) {
+                    this.submitSearch();
+                  }
                 }
               })
             },
@@ -172,7 +167,7 @@ export struct SearchView {
       .width('100%')
 
       if (this.queryText.trim().length === 0) {
-        // 空态仅展示自动换行的「最近搜索」历史胶囊
+        // 空态仅展示自动换行的「最近搜索」历史流式胶囊
         Scroll() {
           Column({ space: 14 }) {
             if (this.store.searchHistory.length > 0) {
@@ -205,6 +200,7 @@ export struct SearchView {
                         .onClick(() => {
                           HapticsManager.selection();
                           this.queryText = historyItem;
+                          this.submitSearch();
                         })
 
                       SymbolGlyph(LumiaSymbols.XMARK)
@@ -244,56 +240,186 @@ export struct SearchView {
         .layoutWeight(1)
         .scrollBar(BarState.Off)
       } else {
-        // 搜索结果（Milestone 1 实时过滤本地与内置曲库，Phase 3 叠加全平台实时远程搜索）
+        // 实时在线搜索结果（单曲 / 歌单 / 播客节目 / 播客单集）
         List() {
-          if (this.localMatchedTracks().length === 0) {
+          if (this.store.isSearching) {
             ListItem() {
-              Column({ space: 8 }) {
-                Text('本地资料库未命中结果')
-                  .fontSize(15)
-                  .fontWeight(FontWeight.Medium)
+              Row({ space: 10 }) {
+                LoadingProgress().width(20).height(20).color(LumiaTokens.ACCENT)
+                Text('正在搜索…')
+                  .fontSize(13)
                   .fontColor(LumiaTokens.TEXT_SECONDARY)
-                Text('在线音乐与播客实时检索将于 Phase 3 接入')
-                  .fontSize(12)
-                  .fontColor(LumiaTokens.TEXT_TERTIARY)
               }
               .width('100%')
-              .padding({ top: 64 })
+              .padding({ left: 16, right: 16, top: 12, bottom: 12 })
             }
-          } else {
+          }
+
+          if (this.selectedScope === 'podcast') {
+            if (this.store.searchPodcastShows.length > 0) {
+              ListItem() {
+                Column({ space: 8 }) {
+                  Text('播客节目')
+                    .fontSize(16)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(LumiaTokens.TEXT_PRIMARY)
+                    .padding({ left: 16, right: 16, top: 6 })
+                  Scroll() {
+                    Row({ space: 12 }) {
+                      ForEach(
+                        this.store.searchPodcastShows,
+                        (show: PodcastShow) => {
+                          Column({ space: 5 }) {
+                            ArtworkThumbnail({
+                              artworkUrl: show.coverUrl,
+                              sizeVp: 112,
+                              radiusVp: LumiaTokens.RADIUS_ARTWORK_MD,
+                              isPodcast: true
+                            })
+                            Text(show.name)
+                              .fontSize(13)
+                              .fontWeight(600)
+                              .fontColor(LumiaTokens.TEXT_PRIMARY)
+                              .maxLines(1)
+                              .textOverflow({ overflow: TextOverflow.Ellipsis })
+                              .width(112)
+                            Text(show.hostName)
+                              .fontSize(11)
+                              .fontColor(LumiaTokens.TEXT_SECONDARY)
+                              .maxLines(1)
+                              .width(112)
+                          }
+                          .alignItems(HorizontalAlign.Start)
+                          .onClick(() => {
+                            void this.store.openPodcastShow(show);
+                          })
+                        },
+                        (show: PodcastShow) => show.id
+                      )
+                    }
+                    .padding({ left: 16, right: 16, bottom: 8 })
+                  }
+                  .scrollable(ScrollDirection.Horizontal)
+                  .scrollBar(BarState.Off)
+                }
+              }
+            }
+
             ForEach(
-              this.localMatchedTracks(),
+              this.store.searchPodcastEpisodes,
+              (ep: TrackItem, idx: number) => {
+                ListItem() {
+                  UnifiedTrackRow({
+                    track: ep,
+                    isCurrent: this.store.currentTrack?.canonicalKey === ep.canonicalKey,
+                    isPlaying: this.store.isPlaying,
+                    isFavorite: this.store.isTrackLiked(ep),
+                    onPlay: () => {
+                      this.store.playTrack(ep, {
+                        queue: this.store.searchPodcastEpisodes,
+                        index: idx,
+                        autoPlay: true
+                      });
+                    },
+                    onToggleFavorite: () => {
+                      this.store.toggleFavorite(ep);
+                    },
+                    onMoreMenu: () => {
+                      this.addTrackToFirstPlaylist(ep);
+                    }
+                  })
+                }
+              },
+              (ep: TrackItem, idx: number) => `pod_ep_${ep.canonicalKey}_${idx}`
+            )
+          } else {
+            if (this.store.searchPlaylists.length > 0) {
+              ListItem() {
+                Column({ space: 8 }) {
+                  Text('相关歌单')
+                    .fontSize(16)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(LumiaTokens.TEXT_PRIMARY)
+                    .padding({ left: 16, right: 16, top: 6 })
+                  Scroll() {
+                    Row({ space: 12 }) {
+                      ForEach(
+                        this.store.searchPlaylists,
+                        (card: CatalogCard) => {
+                          Column({ space: 5 }) {
+                            ArtworkThumbnail({
+                              artworkUrl: card.artworkUrl,
+                              sizeVp: 110,
+                              radiusVp: LumiaTokens.RADIUS_ARTWORK_MD
+                            })
+                            Text(card.title)
+                              .fontSize(13)
+                              .fontWeight(600)
+                              .fontColor(LumiaTokens.TEXT_PRIMARY)
+                              .maxLines(1)
+                              .textOverflow({ overflow: TextOverflow.Ellipsis })
+                              .width(110)
+                          }
+                          .alignItems(HorizontalAlign.Start)
+                          .onClick(() => {
+                            void this.store.openCatalogCard(card);
+                          })
+                        },
+                        (card: CatalogCard) => `spl_${card.backend}_${card.id}`
+                      )
+                    }
+                    .padding({ left: 16, right: 16, bottom: 8 })
+                  }
+                  .scrollable(ScrollDirection.Horizontal)
+                  .scrollBar(BarState.Off)
+                }
+              }
+            }
+
+            ForEach(
+              this.store.searchSongs,
               (track: TrackItem, idx: number) => {
                 ListItem() {
                   UnifiedTrackRow({
                     track,
                     isCurrent: this.store.currentTrack?.canonicalKey === track.canonicalKey,
                     isPlaying: this.store.isPlaying,
-                    isFavorite: this.store.library.isFavorite(track),
+                    isFavorite: this.store.isTrackLiked(track),
                     onPlay: () => {
-                      this.submitSearch();
-                      const list = this.localMatchedTracks();
                       this.store.playTrack(track, {
-                        queue: list,
+                        queue: this.store.searchSongs,
                         index: idx,
                         autoPlay: true
                       });
                     },
                     onToggleFavorite: () => {
-                      this.store.library.toggleFavorite(track);
+                      this.store.toggleFavorite(track);
                     },
                     onMoreMenu: () => {
-                      if (this.store.playlists.playlists.length > 0) {
-                        const target = this.store.playlists.playlists[0];
-                        this.store.playlists.addTracks([track], target.id);
-                        this.store.showTransientBanner(`已加入「${target.name}」`);
-                      }
+                      this.addTrackToFirstPlaylist(track);
                     }
                   })
                 }
               },
-              (track: TrackItem) => `search_${track.canonicalKey}`
+              (track: TrackItem, idx: number) => `ss_${track.canonicalKey}_${idx}`
             )
+          }
+
+          if (
+            !this.store.isSearching &&
+            this.store.searchSongs.length === 0 &&
+            this.store.searchPodcastShows.length === 0 &&
+            this.store.searchPodcastEpisodes.length === 0
+          ) {
+            ListItem() {
+              Column({ space: 8 }) {
+                Text(this.store.searchError ?? '按回车或点右上角「搜索」开始在线检索')
+                  .fontSize(14)
+                  .fontColor(LumiaTokens.TEXT_SECONDARY)
+              }
+              .width('100%')
+              .padding({ top: 56 })
+            }
           }
         }
         .width('100%')
