@@ -33,6 +33,7 @@ struct PlaylistsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
             .toolbar {
+                #if os(iOS)
                 ToolbarItem(placement: .topBarLeading) {
                     Text("播放列表")
                         .font(.system(size: isRegularWidth ? 32 : 34, weight: .bold))
@@ -40,6 +41,7 @@ struct PlaylistsView: View {
                         .fixedSize()
                 }
                 .sharedBackgroundVisibility(.hidden)
+                #endif
 
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if !playlists.playlists.isEmpty {
@@ -89,6 +91,38 @@ struct PlaylistsView: View {
     }
 
     private var emptyPlaylistsState: some View {
+        #if os(macOS)
+        VStack(spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(Color(.secondarySystemGroupedBackground))
+                    .frame(width: 84, height: 84)
+                Image(systemName: "music.note.list")
+                    .font(.system(size: 36))
+                    .foregroundStyle(Color.accentColor)
+            }
+
+            Text("还没有播放列表")
+                .font(.headline)
+
+            Text("为音乐、播客或本地曲目创建专属列表。")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+            GlassCapsuleActionButton(
+                title: "新建播放列表",
+                systemImage: "plus",
+                tint: .accentColor,
+                prominent: true
+            ) {
+                showCreateSheet = true
+            }
+            .padding(.top, 4)
+        }
+        .padding(.horizontal, 28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        #else
         ScrollView {
             VStack(spacing: 14) {
                 ZStack {
@@ -123,6 +157,7 @@ struct PlaylistsView: View {
             .padding(.horizontal, isRegularWidth ? 28 : 16)
             .padding(.bottom, 120)
         }
+        #endif
     }
 
     private var playlistsListContent: some View {

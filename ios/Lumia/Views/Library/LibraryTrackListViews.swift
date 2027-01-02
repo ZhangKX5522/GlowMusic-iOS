@@ -17,7 +17,13 @@ struct LibraryTrackListView: View {
         let tracks = showsRecent ? library.recent : library.favorites
         Group {
             if tracks.isEmpty {
+                #if os(macOS)
                 ContentUnavailableView(title, systemImage: "music.note", description: Text(emptyText))
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                #else
+                ContentUnavailableView(title, systemImage: "music.note", description: Text(emptyText))
+                #endif
             } else {
                 List {
                     Section {
@@ -233,93 +239,36 @@ struct IPadRecentlyAddedView: View {
 
     var body: some View {
         NavigationStack(path: $navPath) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    if let toastMessage {
-                        HStack(spacing: 8) {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(.green)
-                            Text(toastMessage)
-                                .font(.caption.weight(.medium))
-                            Spacer()
+            Group {
+                #if os(macOS)
+                if library.favorites.isEmpty {
+                    VStack(spacing: 14) {
+                        Image(systemName: "music.note.house.fill")
+                            .font(.system(size: 42))
+                            .foregroundStyle(Color.accentColor.opacity(0.85))
+                        Text("暂无收藏歌曲")
+                            .font(.headline)
+                        GlassCapsuleActionButton(
+                            title: "去搜索音乐",
+                            systemImage: "magnifyingglass",
+                            tint: .accentColor,
+                            prominent: true
+                        ) {
+                            onOpenSearch()
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .glassEffect(.regular, in: .capsule)
-                        .padding(.horizontal, 28)
                     }
-
-                    if library.favorites.isEmpty {
-                        VStack(spacing: 14) {
-                            Image(systemName: "music.note.house.fill")
-                                .font(.system(size: 42))
-                                .foregroundStyle(Color.accentColor.opacity(0.85))
-                            Text("暂无收藏歌曲")
-                                .font(.headline)
-                            GlassCapsuleActionButton(
-                                title: "去搜索音乐",
-                                systemImage: "magnifyingglass",
-                                tint: .accentColor,
-                                prominent: true
-                            ) {
-                                onOpenSearch()
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 56)
-                    } else {
-                        LazyVGrid(columns: columns, spacing: 22) {
-                            ForEach(library.favorites) { track in
-                                Button {
-                                    player.playTrack(track, inQueue: library.favorites, openFullPlayer: true)
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        ArtworkImageView(
-                                            urlString: track.artworkUrl,
-                                            cornerRadius: 12,
-                                            bridgeBaseURL: player.bridgeBaseURL
-                                        )
-                                        .aspectRatio(1, contentMode: .fit)
-                                        Text(track.title)
-                                            .font(.subheadline.weight(.medium))
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(1)
-                                        Text(track.artist)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                                .hoverEffect(.lift)
-                                .contextMenu {
-                                    Button("立即播放", systemImage: "play.fill") {
-                                        player.playTrack(track, inQueue: library.favorites, openFullPlayer: true)
-                                    }
-                                    Button("前往艺人", systemImage: "music.mic") {
-                                        player.navigateToArtist(from: track)
-                                    }
-                                    if !track.album.isEmpty {
-                                        Button("前往专辑", systemImage: "square.stack") {
-                                            player.navigateToAlbum(from: track)
-                                        }
-                                    }
-                                    LocalLibraryAction(track: track)
-                                    Button(player.isTrackFavorite(track) ? "取消喜欢" : "喜欢", systemImage: "star") {
-                                        _ = player.toggleTrackFavorite(track)
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 28)
-                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                } else {
+                    recentlyAddedScrollContent
                 }
-                .padding(.top, 10)
-                .padding(.bottom, 130)
+                #else
+                recentlyAddedScrollContent
+                #endif
             }
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                #if os(iOS)
                 ToolbarItem(placement: .topBarLeading) {
                     Text("我的收藏")
                         .font(.system(size: 32, weight: .bold))
@@ -328,7 +277,6 @@ struct IPadRecentlyAddedView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
 
-                #if os(iOS)
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showSettingsSheet = true
@@ -384,6 +332,93 @@ struct IPadRecentlyAddedView: View {
         }
     }
 
+    private var recentlyAddedScrollContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                if let toastMessage {
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                        Text(toastMessage)
+                            .font(.caption.weight(.medium))
+                        Spacer()
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .glassEffect(.regular, in: .capsule)
+                    .padding(.horizontal, 28)
+                }
+
+                if library.favorites.isEmpty {
+                    VStack(spacing: 14) {
+                        Image(systemName: "music.note.house.fill")
+                            .font(.system(size: 42))
+                            .foregroundStyle(Color.accentColor.opacity(0.85))
+                        Text("暂无收藏歌曲")
+                            .font(.headline)
+                        GlassCapsuleActionButton(
+                            title: "去搜索音乐",
+                            systemImage: "magnifyingglass",
+                            tint: .accentColor,
+                            prominent: true
+                        ) {
+                            onOpenSearch()
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 56)
+                } else {
+                    LazyVGrid(columns: columns, spacing: 22) {
+                        ForEach(library.favorites) { track in
+                            Button {
+                                player.playTrack(track, inQueue: library.favorites, openFullPlayer: true)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    ArtworkImageView(
+                                        urlString: track.artworkUrl,
+                                        cornerRadius: 12,
+                                        bridgeBaseURL: player.bridgeBaseURL
+                                    )
+                                    .aspectRatio(1, contentMode: .fit)
+                                    Text(track.title)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Text(track.artist)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .hoverEffect(.lift)
+                            .contextMenu {
+                                Button("立即播放", systemImage: "play.fill") {
+                                    player.playTrack(track, inQueue: library.favorites, openFullPlayer: true)
+                                }
+                                Button("前往艺人", systemImage: "music.mic") {
+                                    player.navigateToArtist(from: track)
+                                }
+                                if !track.album.isEmpty {
+                                    Button("前往专辑", systemImage: "square.stack") {
+                                        player.navigateToAlbum(from: track)
+                                    }
+                                }
+                                LocalLibraryAction(track: track)
+                                Button(player.isTrackFavorite(track) ? "取消喜欢" : "喜欢", systemImage: "star") {
+                                    _ = player.toggleTrackFavorite(track)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 28)
+                }
+            }
+            .padding(.top, 10)
+            .padding(.bottom, 130)
+        }
+    }
+
     private func consumePendingRouteIfActive(_ target: CatalogRouteTarget?) {
         guard isSelectedTab, let target, player.pendingRouteTarget == target else { return }
         player.pendingRouteTarget = nil
@@ -413,6 +448,7 @@ struct IPadLibraryTrackListRootView: View {
         NavigationStack(path: $navPath) {
             LibraryTrackListView(title: title, showsRecent: showsRecent, emptyText: emptyText, showInlineHeader: false)
                 .toolbar {
+                    #if os(iOS)
                     ToolbarItem(placement: .topBarLeading) {
                         Text(title)
                             .font(.system(size: 32, weight: .bold))
@@ -420,6 +456,7 @@ struct IPadLibraryTrackListRootView: View {
                             .fixedSize()
                     }
                     .sharedBackgroundVisibility(.hidden)
+                    #endif
                 }
                 .navigationDestinationForArtistSongs()
                 .navigationDestination(for: CatalogCard.self) { card in

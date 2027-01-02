@@ -564,9 +564,27 @@ struct IPadPlatformPlaylistHubView: View {
         let err = player.mirrorStore.errorMessage(for: platform)
 
         NavigationStack(path: $navPath) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    if !isLoggedIn {
+            Group {
+                if !isLoggedIn {
+                    #if os(macOS)
+                    VStack(spacing: 14) {
+                        Image(systemName: platform.systemIcon)
+                            .font(.system(size: 44))
+                            .foregroundStyle(accentColor)
+                        Text("尚未登录\(platform.displayName)")
+                            .font(.headline)
+                        GlassCapsuleActionButton(
+                            title: "前往登录",
+                            systemImage: "qrcode",
+                            tint: .accentColor,
+                            prominent: true
+                        ) {
+                            showSettingsSheet = true
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    #else
+                    ScrollView {
                         VStack(spacing: 14) {
                             Image(systemName: platform.systemIcon)
                                 .font(.system(size: 44))
@@ -585,79 +603,85 @@ struct IPadPlatformPlaylistHubView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 56)
                         .padding(.horizontal, 28)
-                    } else {
-                        HStack(spacing: 16) {
-                            NavigationLink(value: platform) {
-                                HStack(spacing: 16) {
-                                    ZStack {
-                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                            .fill(accentColor.gradient)
-                                            .frame(width: 68, height: 68)
-                                        Image(systemName: platform == .bilibili ? "star.fill" : "heart.fill")
-                                            .font(.title.weight(.semibold))
-                                            .foregroundStyle(.white)
+                    }
+                    #endif
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 24) {
+                            HStack(spacing: 16) {
+                                NavigationLink(value: platform) {
+                                    HStack(spacing: 16) {
+                                        ZStack {
+                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                .fill(accentColor.gradient)
+                                                .frame(width: 68, height: 68)
+                                            Image(systemName: platform == .bilibili ? "star.fill" : "heart.fill")
+                                                .font(.title.weight(.semibold))
+                                                .foregroundStyle(.white)
+                                        }
+
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(platform.likedListTitle)
+                                                .font(.title3.bold())
+                                                .foregroundStyle(.primary)
+                                            Text(err ?? (nickname.isEmpty ? "\(likedTracks.count) 首" : "\(nickname) · \(likedTracks.count) 首"))
+                                                .font(.subheadline)
+                                                .foregroundStyle(err == nil ? Color.secondary : Color.orange)
+                                                .lineLimit(1)
+                                        }
+
+                                        Spacer()
+
+                                        Image(systemName: "chevron.right")
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.tertiary)
                                     }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
 
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(platform.likedListTitle)
-                                            .font(.title3.bold())
-                                            .foregroundStyle(.primary)
-                                        Text(err ?? (nickname.isEmpty ? "\(likedTracks.count) 首" : "\(nickname) · \(likedTracks.count) 首"))
-                                            .font(.subheadline)
-                                            .foregroundStyle(err == nil ? Color.secondary : Color.orange)
-                                            .lineLimit(1)
+                                if !likedTracks.isEmpty {
+                                    GlassCapsuleActionButton(
+                                        title: "播放",
+                                        systemImage: "play.fill",
+                                        tint: .accentColor,
+                                        prominent: true
+                                    ) {
+                                        player.playTrack(likedTracks[0], inQueue: likedTracks, openFullPlayer: true)
                                     }
-
-                                    Spacer()
-
-                                    Image(systemName: "chevron.right")
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.tertiary)
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-
-                            if !likedTracks.isEmpty {
-                                GlassCapsuleActionButton(
-                                    title: "播放",
-                                    systemImage: "play.fill",
-                                    tint: .accentColor,
-                                    prominent: true
-                                ) {
-                                    player.playTrack(likedTracks[0], inQueue: likedTracks, openFullPlayer: true)
                                 }
                             }
-                        }
-                        .padding(16)
-                        .background(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(Color(.secondarySystemGroupedBackground))
-                        )
-                        .padding(.horizontal, 28)
+                            .padding(16)
+                            .background(
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .fill(Color(.secondarySystemGroupedBackground))
+                            )
+                            .padding(.horizontal, 28)
 
-                        if !created.isEmpty {
-                            playlistGridSection(title: "\(platform == .bilibili ? "我的收藏夹" : "自建歌单")（\(created.count)）", cards: created)
-                        }
+                            if !created.isEmpty {
+                                playlistGridSection(title: "\(platform == .bilibili ? "我的收藏夹" : "自建歌单")（\(created.count)）", cards: created)
+                            }
 
-                        if !collected.isEmpty {
-                            playlistGridSection(title: "\(platform == .bilibili ? "收藏合集" : "收藏歌单")（\(collected.count)）", cards: collected)
-                        }
+                            if !collected.isEmpty {
+                                playlistGridSection(title: "\(platform == .bilibili ? "收藏合集" : "收藏歌单")（\(collected.count)）", cards: collected)
+                            }
 
-                        if created.isEmpty && collected.isEmpty && !isLoading {
-                            Text("暂无自建或收藏歌单")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 28)
+                            if created.isEmpty && collected.isEmpty && !isLoading {
+                                Text("暂无自建或收藏歌单")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 28)
+                            }
                         }
+                        .padding(.top, 10)
+                        .padding(.bottom, 130)
                     }
                 }
-                .padding(.top, 10)
-                .padding(.bottom, 130)
             }
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                #if os(iOS)
                 ToolbarItem(placement: .topBarLeading) {
                     Text(platform.shortName)
                         .font(.system(size: 32, weight: .bold))
@@ -665,6 +689,7 @@ struct IPadPlatformPlaylistHubView: View {
                         .fixedSize()
                 }
                 .sharedBackgroundVisibility(.hidden)
+                #endif
 
                 if isLoggedIn {
                     ToolbarItem(placement: .topBarTrailing) {

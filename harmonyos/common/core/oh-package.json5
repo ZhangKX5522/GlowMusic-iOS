@@ -1,6 +1,6 @@
 {
   "name": "lumia_core",
-  "version": "4.5.0",
+  "version": "4.7.2",
   "description": "Lumia HarmonyOS core models, atomic storage, audio engine and coordinators.",
   "main": "Index.ets",
   "author": "Lumia",

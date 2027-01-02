@@ -45,6 +45,7 @@ struct RootTabView: View {
     @State private var showMacFileImporter: Bool = false
     @State private var isDropTargeted: Bool = false
     @State private var macMiniBarWidth: CGFloat = 696
+    @State private var isMacSidebarVisible: Bool = true
     #endif
     @State private var showMiniQueueSheet: Bool = false
 
@@ -148,81 +149,56 @@ struct RootTabView: View {
     }
 
     #if os(macOS)
-    // MARK: - macOS 原生桌面窗口壳（液态玻璃侧边栏 + 居中悬浮迷你播控 + 全窗口沉浸双栏播放页 + Finder 拖拽入库）
+    // MARK: - macOS 原生桌面窗口壳（悬浮液态玻璃侧栏 + 居中悬浮迷你播控 + 全窗口沉浸双栏播放页 + Finder 拖拽入库）
+
+    private var macSidebarLeadingFootprint: CGFloat {
+        isMacSidebarVisible ? 240 : 0
+    }
 
     private var macOSMainShellView: some View {
-        ZStack {
-            NavigationSplitView {
-                List(selection: Binding<IPadSidebarItem?>(
-                    get: { selectedSidebarItem },
-                    set: { if let v = $0 { selectedSidebarItem = v } }
-                )) {
-                    Section {
-                        Label("搜索", systemImage: "magnifyingglass")
-                            .tag(IPadSidebarItem.search)
-                        Label("发现", systemImage: "safari")
-                            .tag(IPadSidebarItem.home)
-                        Label("播放列表", systemImage: "music.note.list")
-                            .tag(IPadSidebarItem.playlists)
-                    }
-
-                    Section("资料库") {
-                        Label("本地音乐", systemImage: "internaldrive.fill")
-                            .tag(IPadSidebarItem.localMusic)
-                        Label("下载管理", systemImage: "arrow.down.circle.fill")
-                            .tag(IPadSidebarItem.downloads)
-                        Label("我的收藏", systemImage: "star.fill")
-                            .tag(IPadSidebarItem.recentlyAdded)
-                        Label("最近播放", systemImage: "clock.arrow.circlepath")
-                            .tag(IPadSidebarItem.recentlyPlayed)
-                        Label("喜爱歌曲", systemImage: "heart.fill")
-                            .tag(IPadSidebarItem.favorites)
-                    }
-
-                    if !player.sourcePolicy.enabledSyncPlatforms.isEmpty {
-                        Section("平台曲库") {
-                            ForEach(player.sourcePolicy.enabledSyncPlatforms) { platform in
-                                Label(platform.shortName, systemImage: platform.systemIcon)
-                                    .tag(IPadSidebarItem.platform(platform))
-                            }
-                        }
-                    }
-                }
-                .listStyle(.sidebar)
-                .navigationSplitViewColumnWidth(min: 204, ideal: 228, max: 272)
-                .safeAreaInset(edge: .bottom) {
-                    VStack(spacing: 0) {
-                        Divider().opacity(0.45)
-                        MacSidebarSettingsButton {
-                            showMacSettingsSheet = true
-                        }
-                    }
-                }
-            } detail: {
+        ZStack(alignment: .leading) {
+            // 1. 主内容区（自动避让悬浮侧栏与底部悬浮迷你播控，保证所有空态与网格在可视区域精确居中）
+            ZStack(alignment: .bottom) {
                 macOSDetailContent
                     .id(selectedSidebarItem)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .safeAreaPadding(.bottom, 88)
-                    .overlay(alignment: .bottom) {
-                        MiniPlayerBarView(
-                            isSystemDarkMode: colorScheme == .dark,
-                            isRegularWide: macMiniBarWidth >= PlayerLayout.wideBarMinimum,
-                            onOpenQueue: { showMiniQueueSheet = true }
-                        )
-                        .frame(height: 64)
-                        .frame(maxWidth: 696)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { macMiniBarWidth = $0 }
-                        .glassEffect(.regular.interactive(), in: .capsule)
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, 14)
-                        .allowsHitTesting(!player.isPlayerExpanded)
-                        .accessibilityHidden(player.isPlayerExpanded)
-                    }
+
+                MiniPlayerBarView(
+                    isSystemDarkMode: colorScheme == .dark,
+                    isRegularWide: macMiniBarWidth >= PlayerLayout.wideBarMinimum,
+                    onOpenQueue: { showMiniQueueSheet = true }
+                )
+                .frame(height: 64)
+                .frame(maxWidth: 696)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { macMiniBarWidth = $0 }
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 12)
+                .allowsHitTesting(!player.isPlayerExpanded)
+                .accessibilityHidden(player.isPlayerExpanded)
             }
+            .padding(.leading, macSidebarLeadingFootprint)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(.windowBackgroundColor).ignoresSafeArea())
             .transaction { $0.animation = nil }
             .allowsHitTesting(!player.isPlayerExpanded)
             .accessibilityHidden(player.isPlayerExpanded)
 
-            // 全窗口沉浸双栏播放页（纯不透明独立顶层覆盖，严禁外层弹簧动画波及 NavigationSplitView 与 windowToolbar）
+            // 2. 悬浮液态玻璃圆角侧边栏（四周内缩 12pt 独立悬浮，底部与迷你播控严格齐平）
+            if isMacSidebarVisible {
+                macOSFloatingSidebarCard
+                    .frame(width: 218)
+                    .padding(.leading, 12)
+                    .padding(.top, 4)
+                    .padding(.bottom, 12)
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+                    .allowsHitTesting(!player.isPlayerExpanded)
+                    .accessibilityHidden(player.isPlayerExpanded)
+                    .zIndex(20)
+            }
+
+            // 3. 全窗口沉浸双栏播放页（纯不透明独立顶层覆盖，严禁外层弹簧动画波及主视图与 windowToolbar）
             if player.isPlayerExpanded {
                 ZStack {
                     Color(red: 0.06, green: 0.06, blue: 0.09)
@@ -236,7 +212,7 @@ struct RootTabView: View {
                 .zIndex(100)
             }
 
-            // Finder 拖入音频 / 整张无损专辑文件夹引导浮层
+            // 4. Finder 拖入音频 / 整张无损专辑文件夹引导浮层
             if isDropTargeted {
                 ZStack {
                     Color.black.opacity(0.28)
@@ -259,6 +235,23 @@ struct RootTabView: View {
                 .zIndex(200)
             }
         }
+        .toolbar {
+            if !player.isPlayerExpanded {
+                ToolbarItem(placement: .navigation) {
+                    Button {
+                        withAnimation(.spring(duration: 0.28, bounce: 0.06)) {
+                            isMacSidebarVisible.toggle()
+                        }
+                    } label: {
+                        Image(systemName: "sidebar.left")
+                            .font(.system(size: 14, weight: .medium))
+                    }
+                    .help(isMacSidebarVisible ? "隐藏侧边栏 (⌥⌘S)" : "显示侧边栏 (⌥⌘S)")
+                    .accessibilityLabel(isMacSidebarVisible ? "隐藏侧边栏" : "显示侧边栏")
+                }
+            }
+        }
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbarVisibility(player.isPlayerExpanded ? .hidden : .visible, for: .windowToolbar)
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -285,6 +278,89 @@ struct RootTabView: View {
         .onReceive(NotificationCenter.default.publisher(for: .lumiaMacImportLocalFiles)) { _ in
             showMacFileImporter = true
         }
+        .onReceive(NotificationCenter.default.publisher(for: .lumiaMacToggleSidebar)) { _ in
+            withAnimation(.spring(duration: 0.28, bounce: 0.06)) {
+                isMacSidebarVisible.toggle()
+            }
+        }
+    }
+
+    private var macOSFloatingSidebarCard: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return VStack(spacing: 0) {
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 3) {
+                    macSidebarItemRow(title: "搜索", systemImage: "magnifyingglass", item: .search)
+                    macSidebarItemRow(title: "发现", systemImage: "safari", item: .home)
+                    macSidebarItemRow(title: "播放列表", systemImage: "music.note.list", item: .playlists)
+
+                    macSidebarSectionTitle("资料库")
+                    macSidebarItemRow(title: "本地音乐", systemImage: "internaldrive.fill", item: .localMusic)
+                    macSidebarItemRow(title: "下载管理", systemImage: "arrow.down.circle.fill", item: .downloads)
+                    macSidebarItemRow(title: "我的收藏", systemImage: "star.fill", item: .recentlyAdded)
+                    macSidebarItemRow(title: "最近播放", systemImage: "clock.arrow.circlepath", item: .recentlyPlayed)
+                    macSidebarItemRow(title: "喜爱歌曲", systemImage: "heart.fill", item: .favorites)
+
+                    if !player.sourcePolicy.enabledSyncPlatforms.isEmpty {
+                        macSidebarSectionTitle("平台曲库")
+                        ForEach(player.sourcePolicy.enabledSyncPlatforms) { platform in
+                            macSidebarItemRow(
+                                title: platform.shortName,
+                                systemImage: platform.systemIcon,
+                                item: .platform(platform)
+                            )
+                        }
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 12)
+            }
+
+            Divider()
+                .opacity(0.35)
+                .padding(.horizontal, 12)
+
+            MacSidebarSettingsButton {
+                showMacSettingsSheet = true
+            }
+            .padding(.horizontal, 4)
+            .padding(.vertical, 4)
+        }
+        .frame(maxHeight: .infinity)
+        .glassEffect(.regular, in: shape)
+        .overlay {
+            shape
+                .strokeBorder(
+                    Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.08),
+                    lineWidth: 0.6
+                )
+                .allowsHitTesting(false)
+        }
+        .shadow(
+            color: Color.black.opacity(colorScheme == .dark ? 0.34 : 0.09),
+            radius: 16,
+            x: 0,
+            y: 6
+        )
+    }
+
+    private func macSidebarSectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.tertiary)
+            .padding(.horizontal, 10)
+            .padding(.top, 14)
+            .padding(.bottom, 4)
+    }
+
+    private func macSidebarItemRow(title: String, systemImage: String, item: IPadSidebarItem) -> some View {
+        MacFloatingSidebarRow(
+            title: title,
+            systemImage: systemImage,
+            isSelected: selectedSidebarItem == item
+        ) {
+            selectedSidebarItem = item
+        }
     }
 
     @ViewBuilder
@@ -299,28 +375,10 @@ struct RootTabView: View {
         case .localMusic:
             NavigationStack {
                 LocalLibraryView(showInlineHeader: false)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Text("本地音乐")
-                                .font(.system(size: 32, weight: .bold))
-                                .foregroundStyle(.primary)
-                                .fixedSize()
-                        }
-                        .sharedBackgroundVisibility(.hidden)
-                    }
             }
         case .downloads:
             NavigationStack {
                 DownloadsManagerView(showInlineHeader: false)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Text("下载管理")
-                                .font(.system(size: 32, weight: .bold))
-                                .foregroundStyle(.primary)
-                                .fixedSize()
-                        }
-                        .sharedBackgroundVisibility(.hidden)
-                    }
             }
         case .recentlyAdded:
             IPadRecentlyAddedView(
@@ -629,6 +687,49 @@ struct RootTabView: View {
 }
 
 #if os(macOS)
+private struct MacFloatingSidebarRow: View {
+    let title: String
+    let systemImage: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    @State private var isHovering: Bool = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(isSelected ? .white : Color.accentColor)
+                    .frame(width: 20, alignment: .center)
+
+                Text(title)
+                    .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? .white : .primary)
+                    .lineLimit(1)
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 33)
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.accentColor)
+                } else if isHovering {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.primary.opacity(0.065))
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .animation(.easeOut(duration: 0.14), value: isHovering)
+        .animation(.easeOut(duration: 0.16), value: isSelected)
+        .onHover { isHovering = $0 }
+    }
+}
+
 private struct MacSidebarSettingsButton: View {
     let action: () -> Void
     @State private var isHovering: Bool = false

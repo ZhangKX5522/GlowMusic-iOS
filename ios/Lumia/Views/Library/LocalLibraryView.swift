@@ -125,6 +125,12 @@ struct LocalLibraryView: View {
                         Text("点击上方「导入文件」或「Wi-Fi 传歌」批量导入本地无损与高品音频。")
                         #endif
                     }
+                    #if os(macOS)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 56)
+                    .listRowSeparator(.hidden)
+                    #endif
                     .listRowBackground(Color.clear)
                 }
             } else {

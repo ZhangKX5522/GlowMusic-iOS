@@ -8,7 +8,7 @@
 
 ```text
 ├── docs/                        # Lumia 官方网站静态源码（GitHub Pages 自动托管）
-├── ios/                         # Lumia iOS & macOS v4.5.0 原生多平台工程（SwiftUI + 120Hz Metal）
+├── ios/                         # Lumia iOS & macOS v4.7.2 原生多平台工程（SwiftUI + 120Hz Metal）
 │   ├── Lumia.xcodeproj          # Xcode 工程（iOS App + macOS App + Widget 扩展 + 单元测试）
 │   ├── Lumia/                   # 共享核心源码（Models / Services / Stage / Views / Platform）
 │   ├── LumiaWidgets/            # WidgetKit / ActivityKit 扩展（iOS 灵动岛与锁屏下载进度）
@@ -23,20 +23,20 @@
 
 ## 核心特性
 
-### iOS 端（v4.5.0 · 已发布）
+### iOS 端（v4.7.2 · 已发布）
 - **本地与离线优先的 4 Tab 架构**：**资料库（默认首屏）｜播放列表｜发现｜搜索**；搜索页顶部常驻搜索框，无需下拉。
 - **网易云单源为主，按需扩展哔哩哔哩 / QQ / 酷狗音源**：默认仅启用网易云音乐，零冗余请求；可在设置中按需开启哔哩哔哩、QQ 音乐、酷狗概念版与 Apple Music 搜索。
 - **持久离线封面与歌词缓存 + 自定义上限**：联网加载一次即持久落盘缓存，支持 `100 MB ～ 2 GB / 无限制` 预算及分类清理。
 - **多播放列表与独立断点状态持久化**：每个播放列表独立保存当前曲目、精确分秒与暂停/播放状态，切换列表绝不清空旧进度。
 - **120Hz Metal 逐字歌词舞台 + 后台批量下载 + 灵动岛 + 局域网 Wi-Fi 传歌**：全链路纯 Swift 原生实现。
 
-### macOS 端（v4.5.1 · 已发布 · Universal arm64 + x86_64）
-- **原生桌面交互壳**：`NavigationSplitView` 液态玻璃侧边栏 + 64pt 悬浮迷你播控胶囊 + 全窗口沉浸双栏 Metal 逐字歌词舞台，支持浅色 / 深色模式自适应与 `960×620` 紧凑窗口防挤压。
+### macOS 端（v4.7.2 · 已发布 · Universal arm64 + x86_64）
+- **原生桌面悬浮液态玻璃架构**：四周独立悬浮圆角液态玻璃侧边栏（支持 `⌥⌘S` 平滑收起与展开）+ 底部齐平的 64pt 悬浮迷你播控胶囊 + 全窗口沉浸双栏 Metal 逐字歌词舞台，支持浅色 / 深色模式自适应与 `960×620` 紧凑窗口防挤压。
 - **状态栏菜单栏迷你播控（`MenuBarExtra`）**：随时在顶部状态栏一键切歌、拖拽实时进度条、收藏、调节音量、查看 CoreAudio 输出设备及直达主窗口或逐字舞台（可在设置中按需开关）。
 - **macOS 专属可调逐字歌词字号**：桌面端默认调优为更精致的 **标准 36pt**，并在设置页、播放页「…」菜单、迷你条与顶部 `播放控制` 菜单栏提供 **小 28pt / 精巧 32pt / 标准 36pt / 舒展 42pt / 大号 48pt** 五档即时切换（不影响 iOS 与 HarmonyOS）。
 - **原生键鼠与 Finder 工作流**：支持触控板双指自然惯性滚词与点击跳转、`Space` 播放暂停 / `Esc` 收起 / `⌘L` 逐字舞台 / `⌘F` 搜索 / `⌘O` 导入 / `⌘,` 设置，支持从 Finder 直接拖入音频或整个专辑文件夹自动入库并按文件夹生成播放列表。
 
-### HarmonyOS 端（v4.5.0 · 全阶段 0–7 已完成）
+### HarmonyOS 端（v4.7.2 · 全阶段 0–7 已完成）
 - **Phase 0（工程骨架与设计系统）**：多模块 Stage Model 工程（`entry` / `lumia_core` / `lumia_ui`），统一品牌红 Design Tokens、`sys.symbol` 符号体系、`HapticsManager`（`@kit.SensorServiceKit`），以及手机端 `@kit.UIDesignKit` `HdsTabs + HdsTabsFloatingStyle + HdsTabsMiniBar` / 折叠屏与平板端 `HdsSideBar` 响应式 4 Tab 壳。
 - **Phase 1（数据模型与原子持久化）**：1:1 对齐 iOS JSON Schema（`lumia-library-backup.json` 直接互通）、`@kit.CoreFileKit` `fileIo` 原子写盘（`tmp -> fsync -> rename` + `.backup.json` 灾难恢复与损坏隔离）、`@kit.AssetStoreKit` 硬件级凭据库、`MediaCacheConfig` 缓存预算与 `PlaylistStore` 多播放列表独立断点状态机。
 - **Phase 2（原生音频底座与系统播控）**：`@kit.MediaKit` `AVPlayer`（`fdSrc` 精准离线优先 + `media.createMediaSourceWithUrl` 自定义 Header + 0.5x–2.5x 倍速 + 备用 CDN 容灾 + 演示时钟）、`@kit.BasicServicesKit` 单调平滑进度锚点（140ms 防抖死区 / 650ms 硬对齐）、`@kit.AVSessionKit` 系统播控与原生桌面歌词、`@kit.BackgroundTasksKit` 后台音频保活、`AVCastPicker` 音频路由与 `PlayerStore` 全局协调器。

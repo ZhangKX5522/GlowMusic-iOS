@@ -1,6 +1,6 @@
 {
   "name": "lumia_ui",
-  "version": "4.5.0",
+  "version": "4.7.2",
   "description": "Lumia HarmonyOS design tokens, glass components and feature views.",
   "main": "Index.ets",
   "author": "Lumia",

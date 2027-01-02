@@ -57,6 +57,9 @@ struct DownloadsManagerView: View {
                     Text("播客 (\(downloads.completedPodcastRecords.count))").tag(DownloadTab.completedPodcast)
                 }
                 .pickerStyle(.segmented)
+                #if os(macOS)
+                .labelsHidden()
+                #endif
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
             }
@@ -198,6 +201,12 @@ struct DownloadsManagerView: View {
                     systemImage: "arrow.down.circle",
                     description: Text("在歌单、播客节目或播放列表中可一键批量离线下载。")
                 )
+                #if os(macOS)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.vertical, 56)
+                .listRowSeparator(.hidden)
+                #endif
                 .listRowBackground(Color.clear)
             }
         } else {
@@ -301,6 +310,12 @@ struct DownloadsManagerView: View {
                     systemImage: isPodcast ? "waveform.circle" : "music.note",
                     description: Text(isPodcast ? "在播客节目详情页点击批量下载，断网也能离线收听。" : "在歌单、专辑或播放列表点击下载，断网也能享受高清音频与歌词。")
                 )
+                #if os(macOS)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.vertical, 56)
+                .listRowSeparator(.hidden)
+                #endif
                 .listRowBackground(Color.clear)
             }
         } else {

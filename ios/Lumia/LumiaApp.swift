@@ -82,6 +82,7 @@ final class LumiaMacAppDelegate: NSObject, NSApplicationDelegate {
 extension Notification.Name {
     static let lumiaMacFocusSearch = Notification.Name("lumia.mac.focusSearch")
     static let lumiaMacImportLocalFiles = Notification.Name("lumia.mac.importLocalFiles")
+    static let lumiaMacToggleSidebar = Notification.Name("lumia.mac.toggleSidebar")
 }
 #endif
 
@@ -131,6 +132,12 @@ struct LumiaApp: App {
         .defaultSize(width: 1220, height: 800)
         .windowToolbarStyle(.unified)
         .commands {
+            CommandGroup(after: .sidebar) {
+                Button("切换悬浮侧边栏") {
+                    NotificationCenter.default.post(name: .lumiaMacToggleSidebar, object: nil)
+                }
+                .keyboardShortcut("s", modifiers: [.command, .option])
+            }
             CommandGroup(after: .newItem) {
                 Button("导入本地音乐或文件夹…") {
                     NotificationCenter.default.post(name: .lumiaMacImportLocalFiles, object: nil)

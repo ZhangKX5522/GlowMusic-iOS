@@ -122,6 +122,7 @@ struct SearchView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
             .toolbar {
+                #if os(iOS)
                 ToolbarItem(placement: .topBarLeading) {
                     Text("搜索")
                         .font(.system(size: isRegularWidth ? 32 : 34, weight: .bold))
@@ -129,6 +130,7 @@ struct SearchView: View {
                         .fixedSize()
                 }
                 .sharedBackgroundVisibility(.hidden)
+                #endif
             }
             .navigationDestinationForArtistSongs()
             .navigationDestination(for: CatalogCard.self) { card in

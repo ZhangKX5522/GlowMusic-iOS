@@ -142,6 +142,7 @@ struct HomeView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
             .toolbar {
+                #if os(iOS)
                 ToolbarItem(placement: .topBarLeading) {
                     Text("发现")
                         .font(.system(size: isRegularWidth ? 32 : 34, weight: .bold))
@@ -150,7 +151,6 @@ struct HomeView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
 
-                #if os(iOS)
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showSettingsSheet = true
